@@ -1,0 +1,560 @@
+import Phaser from 'phaser';
+import { buildTextures, buildHillStrip, buildCloud } from './textures';
+import { Terrain } from './terrain';
+import { Pickups } from './pickups';
+import { Vehicle } from './vehicle';
+import { controls } from './input';
+import { bus, hud } from './bus';
+import { profile, upgradesOf, customOf, beginRun, bankRun } from './profile';
+import { audio } from './audio';
+import { loadSettings, QUALITY } from './settings';
+import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
+import { VEHICLE_BY_ID, VEHICLES } from '@shared/configs/vehicles';
+import { applyUpgrades, ZERO_LEVELS } from '@shared/configs/upgrades';
+import { defaultCustom } from './profile';
+import { FUEL, NITRO, PX_PER_METRE, PHYSICS_STEP_MS, MAX_STEPS_PER_FRAME, PICKUP_RADIUS, TERRAIN, FLIP_COIN_BONUS } from '@shared/constants/game';
+import type { GameOverReason, WorldDef } from '@shared/types/game';
+
+export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean }
+
+export const QUALITY_NOW = QUALITY[loadSettings().quality];
+export const DPR = Math.min(window.devicePixelRatio || 1, QUALITY_NOW.dprCap);
+
+// ------------------------------------------------------------------ Boot
+export class BootScene extends Phaser.Scene {
+  constructor() { super('boot'); }
+  create(): void {
+    buildTextures(this);
+    buildCloud(this);
+    this.scene.launch('bg');
+    bus.emit('ready');
+  }
+}
+
+// ------------------------------------------------------------------ Parallax background
+export class BackgroundScene extends Phaser.Scene {
+  private sky!: Phaser.GameObjects.Graphics;
+  private far!: Phaser.GameObjects.TileSprite;
+  private near!: Phaser.GameObjects.TileSprite;
+  private clouds: { img: Phaser.GameObjects.Image; depth: number; x: number; y: number }[] = [];
+  private sun!: Phaser.GameObjects.Image;
+  private birds: { img: Phaser.GameObjects.Image; x: number; y: number; v: number; phase: number }[] = [];
+  private nextFlock = 4000;
+  private world: WorldDef = GREEN_HILLS;
+  private stars!: Phaser.GameObjects.Graphics;
+  private snow?: Phaser.GameObjects.Particles.ParticleEmitter;
+
+  constructor() { super('bg'); }
+
+  /** Re-skin the sky and hills for a world (called from the menu and at race start). */
+  setWorld(world: WorldDef): void {
+    if (world === this.world && this.far) return;
+    this.world = world;
+    const p = world.palette;
+    buildHillStrip(this, 'hills-far', p.farHills, 1024, 300, 1.3 + world.seed % 3, world.id === 'snow' ? 1.4 : 0.6);
+    buildHillStrip(this, 'hills-near', p.nearHills, 1024, 260, 4.1 + world.seed % 2, world.id === 'desert' ? 0.4 : 1);
+    this.far?.setTexture('hills-far');
+    this.near?.setTexture('hills-near');
+    this.sun?.setTexture(world.sky === 'moon-night' ? 'earth' : 'sun').setAlpha(world.sky === 'pale-sun' ? 0.75 : 1);
+    this.clouds.forEach((c) => c.img.setVisible(world.sky !== 'moon-night').setTint(world.id === 'desert' ? 0xfff3e0 : 0xffffff));
+    this.birds.forEach((b) => b.img.destroy()); this.birds = [];
+    this.snow?.stop();
+    if (world.snowfall) this.snow?.start();
+    if (this.sky) this.layout();
+  }
+
+  create(): void {
+    this.sky = this.add.graphics();
+    this.stars = this.add.graphics();
+    const p = this.world.palette;
+    buildHillStrip(this, 'hills-far', p.farHills, 1024, 300, 1.3, 0.6);
+    buildHillStrip(this, 'hills-near', p.nearHills, 1024, 260, 4.1, 1);
+    this.sun = this.add.image(0, 0, 'sun');
+    for (let i = 0; i < QUALITY_NOW.clouds; i++) {
+      const img = this.add.image(0, 0, 'cloud').setAlpha(0.9);
+      this.clouds.push({ img, depth: 0.03 + Math.random() * 0.06, x: Math.random() * 2400, y: 0.06 + Math.random() * 0.3 });
+    }
+    this.far = this.add.tileSprite(0, 0, 10, 10, 'hills-far').setOrigin(0, 1);
+    this.near = this.add.tileSprite(0, 0, 10, 10, 'hills-near').setOrigin(0, 1);
+    this.snow = this.add.particles(0, 0, 'flake', {
+      x: { min: 0, max: 2400 }, y: -10, lifespan: 7000, speedY: { min: 40, max: 110 }, speedX: { min: -40, max: 10 },
+      scale: { min: 0.5, max: 1.6 }, alpha: { min: 0.5, max: 0.95 }, frequency: 60 / QUALITY_NOW.particles, emitting: false,
+    }).setDepth(10);
+    const w0 = this.world; this.world = null as unknown as WorldDef; this.setWorld(w0);
+    this.scale.on('resize', this.layout, this);
+  }
+
+  private layout(): void {
+    const { width: w, height: h } = this.scale;
+    const p = this.world.palette;
+    this.sky.clear();
+    this.sky.fillGradientStyle(p.skyTop, p.skyTop, p.skyBottom, p.skyBottom, 1);
+    this.sky.fillRect(0, 0, w, h);
+    const s = h / 720;
+    this.far.setSize(w / (s * 1.1), 300).setScale(s * 1.1);
+    this.near.setSize(w / (s * 1.25), 260).setScale(s * 1.25);
+    this.clouds.forEach((c) => c.img.setScale((s * (0.7 + c.depth * 6)) / 3));
+    this.sun.setPosition(w * 0.78, h * 0.2).setScale(s * (this.world.sky === 'moon-night' ? 0.7 : 0.9));
+    this.stars.clear();
+    if (this.world.stars) {
+      for (let i = 0; i < 140; i++) { this.stars.fillStyle(0xffffff, 0.3 + ((i * 37) % 70) / 100); this.stars.fillCircle((i * 977) % w, ((i * 613) % (h * 0.75)), i % 9 === 0 ? 1.8 * s : 0.9 * s); }
+    }
+  }
+
+  update(): void {
+    const game = this.scene.get('game') as GameScene;
+    const racing = this.scene.isActive('game') || this.scene.isPaused('game');
+    const cam = racing ? game.cameras.main : null;
+    const { width: w, height: h } = this.scale;
+    const s = h / 720;
+    // behind the menus the landscape drifts slowly by itself
+    const cx = cam ? cam.midPoint.x : this.time.now * 0.06, cy = cam ? cam.midPoint.y : TERRAIN.baseY - 120;
+    const lift = Phaser.Math.Clamp((TERRAIN.baseY - cy) * 0.12 * s, -h * 0.15, h * 0.35);
+    this.far.tilePositionX = cx * 0.12;
+    this.far.y = h * 0.86 + lift * 0.5;
+    this.near.tilePositionX = cx * 0.28;
+    this.near.y = h * 1.0 + lift;
+    const span = w + 400 * s;
+    this.clouds.forEach((c) => {
+      const x = ((c.x - cx * c.depth - this.time.now * 0.004 * c.depth * 10) % span + span) % span - 200 * s;
+      c.img.setPosition(x, h * c.y + lift * 0.2);
+    });
+    // the sun's glow breathes a little ("lighting")
+    this.sun.setY(h * 0.2 + lift * 0.1).setScale(s * (0.9 + Math.sin(this.time.now / 900) * 0.025));
+    // a small flock crosses the sky now and then
+    if (this.time.now > this.nextFlock && this.world.birds) {
+      this.nextFlock = this.time.now + 14000 + Math.random() * 16000;
+      const y0 = h * (0.12 + Math.random() * 0.2), n = 3 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) {
+        this.birds.push({ img: this.add.image(0, 0, 'bird-up').setScale(s * 1.1), x: -40 * s - i * 26 * s, y: y0 + ((i % 2) * 2 - 1) * i * 8 * s, v: (60 + Math.random() * 10) * s, phase: Math.random() * 6 });
+      }
+    }
+    const dt = this.game.loop.delta / 1000;
+    this.birds = this.birds.filter((b) => {
+      b.x += b.v * dt;
+      b.img.setPosition(b.x, b.y + Math.sin(this.time.now / 400 + b.phase) * 4 * s + lift * 0.15);
+      b.img.setTexture(Math.sin(this.time.now / 90 + b.phase) > 0 ? 'bird-up' : 'bird-down');
+      if (b.x > w + 60 * s) { b.img.destroy(); return false; }
+      return true;
+    });
+  }
+}
+
+// ------------------------------------------------------------------ Gameplay
+export class GameScene extends Phaser.Scene {
+  private world: WorldDef = GREEN_HILLS;
+  private cfg: RunConfig = { vehicleId: 'starter-jeep', worldId: 'green-hills' };
+  private lineup: Vehicle[] = [];
+  private upsideDown = 0;
+  private terrain!: Terrain;
+  private pickups!: Pickups;
+  private jeep!: Vehicle;
+  private acc = 0;
+  private startX = 300;
+
+  // run state
+  private fuel = 100;
+  private nitro = NITRO.startAmount;
+  private coins = 0;
+  private gems = 0;
+  private maxX = 0;
+  private best = 0;
+  private flips = 0;
+  private airTime = 0;
+  private totalAir = 0;
+  private airSpin = 0;
+  private lastAngle = 0;
+  private stallTimer = 0;
+  private emptyTimer = 0;
+  private over = false;
+  private crashed = false;
+  private warnedLowFuel = false;
+  private camPos = { x: 0, y: 0 };
+  private zoomNow = 1;
+
+  private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private smoke!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private flame!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private sparkle!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private flameAngle = 180;
+  private dustTimer = 0;
+  private crashSmoke!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private speedLines!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private ring!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private skids: Phaser.GameObjects.Image[] = [];
+  private skidTimer = 0;
+  private skidLevel = 0;
+  private wasBoosting = false;
+  private jumped = false;
+  private lastScrape = 0;
+  private q = QUALITY_NOW;
+  private smokeTimer = 0;
+
+  constructor() { super('game'); }
+
+  init(data: RunConfig): void {
+    if (data?.vehicleId) this.cfg = data;
+  }
+
+  create(): void {
+    this.world = WORLD_BY_ID[this.cfg.worldId] ?? GREEN_HILLS;
+    (this.scene.get('bg') as BackgroundScene).setWorld(this.world);
+    const def = VEHICLE_BY_ID[this.cfg.vehicleId] ?? VEHICLES[0];
+    const stats = applyUpgrades(def, upgradesOf(def.id));
+    Object.assign(this, { upsideDown: 0, lineup: [],
+      fuel: stats.fuelCapacity, nitro: NITRO.startAmount, coins: 0, gems: 0, maxX: 0, flips: 0, airTime: 0, totalAir: 0,
+      airSpin: 0, stallTimer: 0, emptyTimer: 0, over: false, crashed: false, warnedLowFuel: false, acc: 0,
+      skids: [], skidLevel: 0, wasBoosting: false, jumped: false, lastScrape: 0,
+      q: QUALITY[loadSettings().quality],
+    });
+    this.best = profile.get().best[this.world.id] ?? 0;
+    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
+    this.matter.world.setGravity(0, this.world.gravity);
+    if (new URLSearchParams(location.search).has('debug')) this.matter.world.createDebugGraphic();
+
+    this.terrain = new Terrain(this, this.world, !!this.cfg.lineup);
+    this.pickups = new Pickups(this, this.terrain, this.world.seed);
+    if (!this.cfg.lineup) this.terrain.onChunkBuilt = (i, a, b) => this.pickups.spawnChunk(i, a, b);
+    this.terrain.onChunkRemoved = (i) => this.pickups.removeChunk(i);
+    this.terrain.update(-1500, 2500);
+
+    const lift = (s: typeof stats) => s.hover ? 60 : s.suspensionLength + Math.max(...s.wheelRadius) - 4;
+    const y0 = this.terrain.heightAt(this.startX) - lift(stats);
+    this.jeep = new Vehicle(this, this.startX, y0, stats, customOf(def.id), this.world.groundFriction);
+    this.jeep.heightAt = (x) => this.terrain.heightAt(x);
+    this.jeep.slopeAt = (x) => this.terrain.slopeAt(x);
+    if (this.cfg.lineup) {
+      // dev showroom: every vehicle side by side on flat ground (?lineup)
+      this.terrain.update(-1500, 5200);
+      let lx = this.startX + 120;
+      VEHICLES.slice(1).forEach((v) => {
+        const st = applyUpgrades(v, ZERO_LEVELS);
+        lx += v.chassisWidth / 2 + 90;
+        const veh = new Vehicle(this, lx, TERRAIN.baseY - lift(st), st, defaultCustom(v.id));
+        lx += v.chassisWidth / 2;
+        veh.heightAt = (x) => this.terrain.heightAt(x); veh.slopeAt = () => 0;
+        this.lineup.push(veh);
+      });
+    }
+    this.lastAngle = this.jeep.angle;
+    this.camPos = { x: this.startX + 200, y: y0 - 40 };
+
+    this.createParticles();
+    this.listenCollisions();
+    this.events.once('shutdown', () => { this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll(); });
+    this.dust.setParticleTint(this.world.palette.dust);
+    if (!this.cfg.lineup) beginRun(def.id, this.world.id);
+    bus.emit('toast', 'Hold the gas to climb!', 'good');
+    audio.playMusic('drive');
+  }
+
+  private createParticles(): void {
+    this.dust = this.add.particles(0, 0, 'puff', {
+      lifespan: { min: 400, max: 800 }, speedX: { min: -70, max: -20 }, speedY: { min: -60, max: -15 },
+      scale: { start: 0.35, end: 0.9 }, alpha: { start: 0.55, end: 0 }, tint: [0xc9a57c, 0xb88d60, 0xd8bf9a], emitting: false,
+    }).setDepth(6);
+    this.smoke = this.add.particles(0, 0, 'puff', {
+      lifespan: 700, speedX: { min: -40, max: -10 }, speedY: { min: -40, max: -15 },
+      scale: { start: 0.18, end: 0.6 }, alpha: { start: 0.45, end: 0 }, tint: 0x8a8f96, emitting: false,
+    }).setDepth(4.4);
+    this.flame = this.add.particles(0, 0, 'dot', {
+      lifespan: { min: 160, max: 280 }, speed: { min: 220, max: 380 }, angle: { onEmit: () => this.flameAngle + Phaser.Math.Between(-10, 10) },
+      scale: { start: 1.3, end: 0.1 }, alpha: { start: 1, end: 0 }, tint: [0xfff1a8, 0xffb21c, 0xff5a1f], blendMode: 'ADD', emitting: false,
+    }).setDepth(4.9);
+    this.sparkle = this.add.particles(0, 0, 'sparkle', {
+      lifespan: 500, speed: { min: 80, max: 220 }, scale: { start: 1, end: 0 }, rotate: { min: 0, max: 360 }, emitting: false,
+    }).setDepth(7);
+    this.crashSmoke = this.add.particles(0, 0, 'puff', {
+      lifespan: 1400, speedX: { min: -20, max: 20 }, speedY: { min: -70, max: -40 }, scale: { start: 0.3, end: 1.4 },
+      alpha: { start: 0.5, end: 0 }, tint: [0x3a3a3a, 0x555555], frequency: 90, emitting: false,
+    }).setDepth(6);
+    this.speedLines = this.add.particles(0, 0, 'speedline', {
+      lifespan: 260, speedX: { min: -900, max: -700 }, scaleX: { start: 1, end: 0.3 }, alpha: { start: 0.6, end: 0 }, emitting: false,
+    }).setDepth(7);
+    this.ring = this.add.particles(0, 0, 'ring', { lifespan: 450, scale: { start: 0.2, end: 1.4 }, alpha: { start: 0.9, end: 0 }, emitting: false }).setDepth(7);
+    this.sparks = this.add.particles(0, 0, 'dot', {
+      lifespan: 600, speed: { min: 150, max: 420 }, gravityY: 700, scale: { start: 0.6, end: 0 }, tint: [0xfff1a8, 0xffc23a], blendMode: 'ADD', emitting: false,
+    }).setDepth(7);
+  }
+
+  /** Only the driver's head needs collision events; wheel contact is measured geometrically each step. */
+  private listenCollisions(): void {
+    this.matter.world.on('collisionstart', (e: Phaser.Physics.Matter.Events.CollisionStartEvent) => {
+      for (const pair of e.pairs) {
+        const a = pair.bodyA as MatterJS.BodyType, b = pair.bodyB as MatterJS.BodyType;
+        const hitHead = (a.label === 'head' && b.label === 'ground') || (b.label === 'head' && a.label === 'ground');
+        if (hitHead && !this.crashed && !this.over) this.crash();
+        // chassis or roll cage scraping the ground → sparks and a clank
+        const scrape = (a.label === 'ground' && (b.label === 'chassis' || b.label === 'cab')) || (b.label === 'ground' && (a.label === 'chassis' || a.label === 'cab'));
+        if (scrape && this.time.now - this.lastScrape > 250 && Math.hypot(this.jeep.chassis.velocity.x, this.jeep.chassis.velocity.y) > 2.5) {
+          this.lastScrape = this.time.now;
+          const sp = (pair as unknown as { collision: { supports: { x: number; y: number }[] } }).collision?.supports?.[0] ?? this.jeep.chassis.position;
+          this.sparks.emitParticleAt(sp.x, sp.y, Math.ceil(10 * this.q.particles));
+          audio.clank();
+        }
+      }
+    });
+  }
+
+  /** Perpendicular gap between each wheel and the surface below it. */
+  private measureContacts(): void {
+    const j = this.jeep;
+    if (j.stats.hover) return; // pads measure themselves
+    j.wheels.forEach((w, i) => {
+      const r = j.stats.wheelRadius[i];
+      const { x, y } = w.position;
+      const gap = (this.terrain.heightAt(x) - y) * Math.cos(this.terrain.slopeAt(x)) - r;
+      j.contacts[i] = gap < 3 ? 1 : 0;
+    });
+  }
+
+  update(time: number, deltaMs: number): void {
+    const dt = Math.min(deltaMs, 100) / 1000;
+    const j = this.jeep;
+    const alive = !this.over && !this.crashed;
+
+    // ---- fixed-step physics (frame-rate independent) ----
+    this.acc += Math.min(deltaMs, PHYSICS_STEP_MS * MAX_STEPS_PER_FRAME);
+    let steps = 0;
+    while (this.acc >= PHYSICS_STEP_MS && steps < MAX_STEPS_PER_FRAME) {
+      j.drive({
+        gas: alive && controls.gas, brake: alive && controls.brake, nitro: alive && controls.nitro,
+        hasFuel: this.fuel > 0, nitroAvailable: this.nitro > 0,
+      }, this.world.gravity);
+      for (const v of this.lineup) v.drive({ gas: false, brake: false, nitro: false, hasFuel: true, nitroAvailable: false }, this.world.gravity);
+      this.matter.world.step(PHYSICS_STEP_MS);
+      this.measureContacts();
+      this.acc -= PHYSICS_STEP_MS;
+      steps++;
+    }
+
+    if (alive && !this.cfg.lineup) this.runLogic(dt, time);
+    for (const v of this.lineup) v.render(dt, { throttle: false, brake: false, airTime: 0, crashed: false });
+    this.updateEffects(dt, alive);
+    j.render(dt, { throttle: alive && controls.gas && this.fuel > 0, brake: alive && controls.brake, airTime: this.airTime, crashed: this.crashed });
+    if (this.q.sway) this.terrain.animate(time);
+    if (alive) {
+      audio.updateDrive({
+        rpm: hud.rpm, throttle: controls.gas && this.fuel > 0 ? 1 : 0, running: this.fuel > 0 || Math.abs(j.speed) > 0.5,
+        skid: this.skidLevel, boosting: j.boosting, speed: Math.min(1, Math.abs(j.speed) / 18),
+      });
+    }
+    this.updateCamera(dt);
+    const view = this.cameras.main.worldView;
+    this.terrain.update(view.x, view.right);
+    this.publishHud();
+  }
+
+  private runLogic(dt: number, time: number): void {
+    const j = this.jeep;
+    // fuel
+    const throttle = controls.gas ? 1 : 0;
+    const burn = (FUEL.idleBurnPerSec + FUEL.throttleBurnPerSec * throttle + (j.boosting ? 2 : 0)) * j.stats.thirst * dt * (100 / j.stats.fuelCapacity);
+    this.fuel = Math.max(0, this.fuel - burn * (j.stats.fuelCapacity / 100));
+    const frac = this.fuel / j.stats.fuelCapacity;
+    if (frac < FUEL.lowFuelThreshold && !this.warnedLowFuel && this.fuel > 0) { this.warnedLowFuel = true; bus.emit('toast', 'Low fuel!', 'warn'); audio.lowFuel(); }
+
+    // nitro
+    if (j.boosting) this.nitro = Math.max(0, this.nitro - NITRO.drainPerSec * j.stats.nitroDrainMul * dt);
+
+    // distance
+    this.maxX = Math.max(this.maxX, j.x - this.startX);
+
+    // air time + flips
+    const da = Phaser.Math.Angle.Wrap(j.angle - this.lastAngle);
+    this.lastAngle = j.angle;
+    if (!j.grounded) {
+      this.airTime += dt;
+      this.airSpin += da;
+      if (this.airTime > 0.3 && !this.jumped && Math.abs(j.speed) > 3) { this.jumped = true; audio.jump(); }
+      if (this.airTime > 0.25) this.nitro = Math.min(100, this.nitro + NITRO.airFillPerSec * dt);
+      if (Math.abs(this.airSpin) >= Math.PI * 2 * 0.92) {
+        this.flips++;
+        this.airSpin -= Math.sign(this.airSpin) * Math.PI * 2;
+        this.coins += FLIP_COIN_BONUS;
+        this.nitro = Math.min(100, this.nitro + NITRO.flipBonus);
+        bus.emit('toast', `${da < 0 ? 'Back' : 'Front'} flip! +${FLIP_COIN_BONUS}`, 'bonus');
+        audio.jingle('flip');
+        j.driver.react('happy', 1.2);
+      }
+    } else {
+      if (this.airTime > 0.45) this.land(this.airTime);
+      this.airTime = 0;
+      this.airSpin = 0;
+      this.jumped = false;
+    }
+
+    // pickups (probe chassis + both wheels)
+    const probes = [
+      { x: j.x, y: j.y - 10, r: PICKUP_RADIUS + 10 },
+      ...j.wheels.map((w) => ({ x: w.position.x, y: w.position.y, r: PICKUP_RADIUS - 6 })),
+    ];
+    for (const p of this.pickups.update(time, probes)) this.collect(p.kind, p.sprite);
+
+    // stuck on the roof → driver down (covers vehicles whose cab keeps the head off the ground)
+    if (Math.abs(Phaser.Math.Angle.Wrap(j.angle)) > 2.1 && Math.abs(j.speed) < 1.2) { this.upsideDown += dt; if (this.upsideDown > 2) this.crash(); }
+    else this.upsideDown = 0;
+
+    // out of fuel → stalls
+    if (this.fuel <= 0) {
+      this.emptyTimer += dt;
+      if (Math.abs(j.speed) < 0.35) this.stallTimer += dt; else this.stallTimer = 0;
+      if (this.stallTimer > FUEL.stallSeconds || this.emptyTimer > 12) this.finish('out-of-fuel');
+    } else { this.stallTimer = 0; this.emptyTimer = 0; }
+  }
+
+  private land(air: number): void {
+    this.totalAir += air;
+    const vy = Math.abs(this.jeep.chassis.velocity.y);
+    audio.land(air * 0.8 + vy * 0.05);
+    this.jeep.driver.land(Math.min(1, air * 0.7));
+    for (const w of this.jeep.wheels) this.dust.emitParticleAt(w.position.x, w.position.y + 18, Math.min(14, 4 + Math.floor(air * 6)));
+    if (air > 1.5) {
+      const bonus = Math.round(air * 10) * 2;
+      this.coins += bonus;
+      bus.emit('toast', `Air time ${air.toFixed(1)}s  +${bonus}`, 'bonus');
+    }
+    if (air > 0.9) this.cameras.main.shake(120, 0.004);
+  }
+
+  private collect(kind: string, sprite: Phaser.GameObjects.Image): void {
+    const { x, y } = sprite;
+    let label = '';
+    let color = '#ffffff';
+    if (kind === 'fuel') {
+      this.fuel = this.jeep.stats.fuelCapacity; this.warnedLowFuel = false;
+      label = 'FUEL FULL'; color = '#ff6b5e';
+      audio.fuel();
+      this.sparkle.setParticleTint(0xff8a70);
+    } else if (kind === 'gem') {
+      this.gems += 1; label = '+1 GEM'; color = '#c99bff';
+      audio.gem();
+      this.ring.emitParticleAt(x, y, 1);
+      this.sparkle.setParticleTint(0xd2a8ff);
+    } else {
+      const v = Math.round(Pickups.valueOf(kind as never) * this.world.coinMultiplier);
+      audio.coin(kind as 'bronze' | 'silver' | 'gold');
+      this.coins += v; label = `+${v}`; color = kind === 'gold' ? '#ffd23a' : kind === 'silver' ? '#e8eef5' : '#f0a46a';
+      this.nitro = Math.min(100, this.nitro + NITRO.coinFill);
+      this.sparkle.setParticleTint(kind === 'gold' ? 0xffe066 : kind === 'silver' ? 0xffffff : 0xffc08a);
+    }
+    this.sparkle.emitParticleAt(x, y, Math.ceil((kind === 'fuel' || kind === 'gem' ? 14 : 5) * this.q.particles));
+    if (kind !== 'bronze') this.jeep.driver.react('happy', 0.6);
+    // the pickup flies up and fades instead of just vanishing
+    this.tweens.add({ targets: sprite, y: y - 60, alpha: 0, scale: sprite.scaleY * 1.4, duration: 380, ease: 'Cubic.easeOut', onComplete: () => sprite.destroy() });
+    const t = this.add.text(x, y - 20, label, { fontFamily: '"Baloo 2", system-ui, sans-serif', fontSize: kind.length > 4 ? '26px' : '22px', color, fontStyle: 'bold', stroke: '#3a2410', strokeThickness: 5 }).setOrigin(0.5).setDepth(8);
+    this.tweens.add({ targets: t, y: y - 90, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+
+  private updateEffects(dt: number, alive: boolean): void {
+    const j = this.jeep;
+    // tyre dust from the rear wheel when it's digging in
+    this.dustTimer -= dt;
+    const rear = j.wheels[0];
+    if (!rear) { this.updateExhaust(dt, alive); return; }
+    if (j.contacts[0] > 0 && j.wheelSpin > 0.25 && Math.abs(j.speed) > 1.2 && this.dustTimer <= 0) {
+      this.dust.emitParticleAt(rear.position.x - 10, rear.position.y + j.stats.wheelRadius[0] - 4, 1);
+      this.dustTimer = 0.05 / Math.min(1.5, j.wheelSpin + 0.3);
+    }
+    // skidding: rear tyre speed differs from ground speed (wheelspin or locked brakes)
+    const tyre = rear.angularVelocity * j.stats.wheelRadius[0];
+    const slip = j.contacts[0] > 0 ? Math.abs(tyre - j.speed) : 0;
+    const locked = j.contacts[0] > 0 && alive && controls.brake && Math.abs(j.speed) > 3;
+    this.skidLevel += (Math.min(1, Math.max(0, (slip - 2.5) / 6) + (locked ? 0.6 : 0)) - this.skidLevel) * Math.min(1, dt * 12);
+    this.skidTimer -= dt;
+    if (this.q.skidMarks && this.skidLevel > 0.35 && this.skidTimer <= 0) {
+      this.skidTimer = 0.03;
+      const x = rear.position.x, y = this.terrain.heightAt(x);
+      const mark = this.skids.length > 120 ? this.skids.shift()! : this.add.image(0, 0, 'skid').setDepth(2.5);
+      mark.setPosition(x, y + 1).setRotation(this.terrain.slopeAt(x)).setAlpha(0.45 * this.skidLevel).setScale(0.6, 0.5);
+      this.skids.push(mark);
+      if (Math.random() < 0.4) this.dust.emitParticleAt(x, y, 1);
+    }
+    this.updateExhaust(dt, alive);
+  }
+
+  private updateExhaust(dt: number, alive: boolean): void {
+    const j = this.jeep;
+    const ex = j.exhaust();
+    // exhaust smoke while throttling
+    this.smokeTimer -= dt;
+    if (alive && controls.gas && this.fuel > 0 && this.smokeTimer <= 0) { this.smoke.emitParticleAt(ex.x, ex.y, 1); this.smokeTimer = 0.08; }
+    // nitro flames out of the exhaust
+    if (j.boosting) {
+      this.flameAngle = Phaser.Math.RadToDeg(ex.angle) + 180;
+      this.flame.emitParticleAt(ex.x, ex.y, Math.max(1, Math.round(3 * this.q.particles)));
+      if (Math.random() < 0.5 * this.q.particles) {
+        const view = this.cameras.main.worldView;
+        this.speedLines.emitParticleAt(view.right, view.y + Math.random() * view.height, 1);
+      }
+      if (!this.wasBoosting) audio.nitroStart();
+    }
+    this.wasBoosting = j.boosting;
+    if (this.crashed) this.crashSmoke.setPosition(j.x + 40 * Math.cos(j.angle), j.y + 40 * Math.sin(j.angle));
+  }
+
+  private updateCamera(dt: number): void {
+    const cam = this.cameras.main;
+    const { width: w, height: h } = this.scale;
+    const base = Phaser.Math.Clamp(Math.min(w / 1050, h / 620), 0.35 * DPR, 1.7 * DPR);
+    const speedOut = Math.min(0.2, Math.abs(this.jeep.speed) / 22 * 0.2);
+    const target = base * (1 - speedOut);
+    this.zoomNow += (target - this.zoomNow) * Math.min(1, dt * 1.5);
+    cam.setZoom(this.zoomNow);
+    const look = Phaser.Math.Clamp(this.jeep.speed * 10, -120, 260) + (w * 0.14) / this.zoomNow;
+    const tx = this.jeep.x + look, ty = this.jeep.y - 40 / (this.zoomNow / DPR);
+    const k = 1 - Math.pow(0.0015, dt);
+    this.camPos.x += (tx - this.camPos.x) * k;
+    this.camPos.y += (ty - this.camPos.y) * k;
+    cam.centerOn(this.camPos.x, this.camPos.y);
+  }
+
+  private crash(): void {
+    this.crashed = true;
+    this.jeep.loosen();
+    const hp = this.jeep.head.position;
+    this.sparks.emitParticleAt(hp.x, hp.y, 26);
+    this.cameras.main.shake(260, 0.012);
+    audio.crash();
+    audio.stopDrive();
+    this.crashSmoke.start();
+    bus.emit('crash');
+    this.time.delayedCall(1400, () => this.finish('driver-down'));
+  }
+
+  private finish(reason: GameOverReason): void {
+    if (this.over) return;
+    this.over = true;
+    const distance = Math.floor(this.maxX / PX_PER_METRE);
+    const summary = { worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: Math.round(this.totalAir * 10) / 10 };
+    const prevBest = profile.get().best[this.world.id] ?? 0;
+    const best = Math.max(prevBest, distance), newRecord = distance > prevBest;
+    this.best = best;
+    // bank in the background (server-validated when signed in); the HUD updates when it answers
+    void bankRun(summary).then((res) => bus.emit('banked', res));
+    audio.stopDrive();
+    audio.jingle(newRecord ? 'record' : 'over');
+    audio.playMusic('menu');
+    if (newRecord) this.jeep.driver.cheer();
+    bus.emit('gameover', { reason, worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: this.totalAir, best: this.best, newRecord });
+  }
+
+  private publishHud(): void {
+    const j = this.jeep;
+    const cap = j.stats.fuelCapacity;
+    hud.fuel = this.fuel / cap;
+    hud.lowFuel = hud.fuel < FUEL.lowFuelThreshold;
+    hud.coins = this.coins;
+    hud.gems = this.gems;
+    hud.distance = Math.floor(this.maxX / PX_PER_METRE);
+    hud.best = this.best;
+    // engine revs: wheel spin plus a free-rev when the throttle is open in the air or slipping
+    const freeRev = controls.gas && this.fuel > 0 && !this.over ? (j.grounded ? 0.12 : 0.35) : 0;
+    const target = Math.min(1, 0.1 + j.wheelSpin * 0.8 + freeRev);
+    hud.rpm += (target - hud.rpm) * 0.2;
+    hud.boost = this.nitro / 100;
+    hud.boosting = j.boosting;
+    hud.speedKmh = Math.round(Math.abs(j.speed) * 60 / PX_PER_METRE * 3.6);
+  }
+}

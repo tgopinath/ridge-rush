@@ -1,0 +1,11 @@
+{
+  "name": "Ridge Rush",
+  "short_name": "Ridge Rush",
+  "description": "Every hill has a new challenge.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#7cc8f0",
+  "theme_color": "#d8342c",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
