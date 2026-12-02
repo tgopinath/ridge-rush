@@ -8,7 +8,7 @@ A 2D physics hill-climb driving game for web (and later Android). Drive an off-r
 
 ## Status
 
-Phases 1–4 are playable in the browser: physics driving, pickups and HUD, original art, an animated driver, sound and music, plus a garage with 15 vehicles, upgrades, customisation and 4 worlds. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exactly what works and what doesn't exist yet.
+Phases 1–4 are playable in the browser: physics driving, pickups and HUD, original art, an animated driver, sound and music, plus a garage with 15 vehicles, upgrades, customisation and 4 worlds, and accounts with server-checked cloud saves, XP, daily rewards and missions (Firebase, tested on the emulators). See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exactly what works and what doesn't exist yet.
 
 ## Run it
 
@@ -16,6 +16,15 @@ Phases 1–4 are playable in the browser: physics driving, pickups and HUD, orig
 npm --prefix apps/web install
 npm run dev          # http://localhost:5310
 npm run build        # type-check + production build → apps/web/dist
+```
+
+Cloud saves locally (Firebase Emulator Suite, needs Java 21; see DEPLOYMENT_GUIDE.md):
+
+```bash
+npm install && npm --prefix apps/server/api install
+npm run emulators    # terminal 1
+npm run dev:cloud    # terminal 2 → http://localhost:5310 wired to the emulators
+npm run test:cloud   # 16 end-to-end backend checks
 ```
 
 Controls

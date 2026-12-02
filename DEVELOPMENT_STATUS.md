@@ -1,6 +1,6 @@
 # Development status
 
-_Last updated: 2026-12-02 (Phase 4)_
+_Last updated: 2026-12-02 (Phase 5)_
 
 ## Phase 1 — playable physics jeep ✅
 
@@ -110,11 +110,40 @@ _Last updated: 2026-12-02 (Phase 4)_
 - Daily rewards and the weekly tournament from the Home spec are not on Home yet (Phases 5 and 7).
 - 8 of the 12 planned worlds are still to come (Phase 7); the Worlds screen says so.
 
+## Phase 5 — accounts, cloud saves, missions, progression ✅
+
+| Feature | State | Where |
+| --- | --- | --- |
+| Accounts: email + password sign up / sign in, guest (anonymous) play, link a guest to an email, sign out | Done | `src/game/cloud.ts`, `src/shell/Account.tsx` |
+| Cloud saves: 5 Firestore docs per player, mirrored live into the UI | Done | `src/game/profile.ts` |
+| Server-authoritative economy: 11 Cloud Functions; clients can read but never write their data | Done | `apps/server/api/src/index.ts`, `firebase/firestore.rules` |
+| Run validation: server-timed start/finish, plausibility checks, one submit per run, audit log | Done | `checkRun` in `shared/configs/progression.ts` |
+| One-time, capped import of offline progress after signing in | Done | `importLocal` |
+| XP and levels (curve + level-up coins, gems every 5th level), level badge, XP bar | Done | `progression.ts`, Home, Missions |
+| Daily reward: 7-day streak calendar, resets after a missed day, UTC days | Done | Missions tab |
+| Daily missions: 3 per day per player, scaled to level, using owned worlds and vehicles; progress from runs; claim for coins + XP | Done | Missions tab |
+| Game over shows XP, the save state (device / account / rejected / offline), level-up and mission toasts | Done | `ui/hud.ts` |
+| Local mode keeps working with no backend, with the same XP, missions and daily rewards | Done | `profile.ts` |
+
+### Verified (2026-12-02)
+
+- `npm run test:cloud`: 16 end-to-end checks against the Firebase emulators (Auth, Firestore, Functions) all pass: profile creation; rules block wallet, ownership, run and log writes and reads of other players; can't buy without coins; can't race unowned items; honest run rewarded; double submit refused; impossible distance, inflated coins and garbage numbers rejected with no reward; another player can't finish your run; purchase, upgrade, paid cosmetic and selection; daily reward once per day; unfinished mission can't be claimed; import is capped and one-time.
+- In the browser against the emulators: created an account in the Account sheet, claimed the daily reward, drove a real-time 391 m run → "+500 coins · +57 XP · saved to your account", bought an upgrade through the server, signed out back to the local save.
+- In the browser in local mode: Phase 4 save migrated, daily claim, run gave a level-up and completed missions.
+- Web build passes; Firebase is a separate lazy chunk only loaded when configured.
+
+### Not verified / known limits
+
+- **Not deployed to a real Firebase project** (none exists yet; see DEPLOYMENT_GUIDE.md §3). Everything above ran on the emulators.
+- Anti-cheat bounds fake results but can't prove a run is real (see API_DOCUMENTATION.md). A server replay of inputs is planned with ghost racing.
+- A guest who signs out can't recover that guest account (the UI warns about this).
+- No password reset or social sign-in yet.
+- If you're offline when a race starts, that race isn't saved, and the game over screen says so. Runs aren't queued to submit later.
+
 ## Not started
 
 | Phase | Scope |
 | --- | --- |
-| 5 | Firebase auth, cloud saves, missions, XP/levels, daily rewards |
 | 6 | Colyseus multiplayer, matchmaking, friends, leaderboards |
 | 7 | Remaining 11 worlds + world physics (ice, moon gravity, sand, mud), tournaments, ghosts, achievements |
 | 8 | Test suite, Android (Capacitor) packaging, production deploys, admin dashboard |

@@ -1,20 +1,42 @@
 # Deployment guide
 
-## Web (works today)
+## 1. Web only, local mode (no backend)
 
 ```bash
 npm --prefix apps/web install
-npm run build             # outputs apps/web/dist (static files)
-npm run preview           # serve the build locally to check it
+npm run build                 # → apps/web/dist (static)
 ```
 
-`apps/web/dist` is a static site. Any static host works:
+Any static host works. Vercel/Cloudflare Pages: root directory `apps/web`, build `npm run build`, output `dist`. Deploy the whole repo, since the app imports `shared/` and `assets/` from the repo root. Leave the `VITE_FIREBASE_*` variables unset and the game runs in local mode.
 
-- **Vercel:** root directory `apps/web`, build command `npm run build`, output `dist`.
-- **Cloudflare Pages:** same settings.
+## 2. Local cloud development (Firebase Emulator Suite)
 
-Nothing has been deployed yet.
+Requires Node 22+ and Java 21+. The repo keeps a private JDK in `.tools/jdk` (gitignored); `npm run emulators` uses it automatically if `JAVA_HOME` isn't set.
 
-## Android, Firebase, multiplayer server
+```bash
+npm install                                   # root: firebase-tools
+npm --prefix apps/server/api install
+npm --prefix apps/web install
+npm run emulators                             # auth :9099, firestore :8080, functions :5001, UI :4000
+npm run dev:cloud                             # in another terminal: game wired to the emulators
+npm run test:cloud                            # in another terminal: 16 end-to-end checks
+```
 
-Not built yet (Phases 5, 6 and 8). This guide will gain those sections when they exist.
+## 3. Production Firebase
+
+1. Create a Firebase project (Blaze plan, which Cloud Functions need) and add a **Web app**.
+2. Enable **Authentication → Sign-in method → Email/Password** and **Anonymous**.
+3. Create a **Cloud Firestore** database (production mode).
+4. In `.firebaserc`, replace `demo-ridge-rush` with your project id (or run `npx firebase use --add`).
+5. Deploy the backend:
+   ```bash
+   npx firebase login
+   npx firebase deploy --only firestore:rules,functions
+   ```
+6. Put the web app config into `apps/web/.env.local` (or your host's env settings). See ENVIRONMENT_VARIABLES.md.
+7. Build and host the web app (section 1), or use Firebase Hosting: `npx firebase deploy --only hosting` (serves `apps/web/dist`).
+8. Add your web domain under **Authentication → Settings → Authorized domains**.
+
+## Android
+
+Not built yet (Phase 8).

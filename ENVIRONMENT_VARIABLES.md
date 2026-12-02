@@ -1,11 +1,21 @@
 # Environment variables
 
-**None are needed yet.** Phases 1–2 run entirely in the browser with no backend.
+The web app works with **no variables at all**: it runs in *local mode* and saves progress in the browser. Set the Firebase variables to turn on accounts and cloud saves.
 
-Planned for Phase 5–6 (names may change):
+Web app (`apps/web/.env.local`; copy `apps/web/.env.example`):
 
-| Variable | Used by | Purpose |
+| Variable | Required for cloud | Where to find it |
 | --- | --- | --- |
-| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | web | Firebase client config |
-| `VITE_MULTIPLAYER_URL` | web | Colyseus WebSocket endpoint |
-| `FIREBASE_SERVICE_ACCOUNT` | server | Admin SDK for result validation (server only, never in the client) |
+| `VITE_FIREBASE_API_KEY` | yes | Firebase console → Project settings → Your apps → Web app config (this key is public by design, not a secret) |
+| `VITE_FIREBASE_AUTH_DOMAIN` | yes | same (`<project>.firebaseapp.com`) |
+| `VITE_FIREBASE_PROJECT_ID` | yes | same |
+| `VITE_FIREBASE_APP_ID` | yes | same |
+| `VITE_FIREBASE_STORAGE_BUCKET` | no | same (not used yet) |
+| `VITE_FIREBASE_REGION` | no | Cloud Functions region, default `us-central1` (must match `setGlobalOptions` in `apps/server/api/src/index.ts`) |
+| `VITE_FIREBASE_EMULATORS` | no | `true` = use the local Emulator Suite instead of a real project |
+
+`apps/web/.env.emulators` already holds demo values for the emulators (project `demo-ridge-rush`) and is used by `npm run dev:cloud`. It is not secret.
+
+Cloud Functions need **no secrets**: they use the Admin SDK's built-in service identity when deployed and the emulator locally.
+
+Server-only (never in the web app): none yet. Phase 6 (multiplayer server) will add `COLYSEUS_*` settings.

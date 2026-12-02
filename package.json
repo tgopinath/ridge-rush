@@ -5,6 +5,12 @@
     "dev": "npm --prefix apps/web run dev",
     "build": "npm --prefix apps/web run build",
     "preview": "npm --prefix apps/web run preview",
-    "typecheck": "npm --prefix apps/web run typecheck"
+    "typecheck": "npm --prefix apps/web run typecheck",
+    "emulators": "npm --prefix apps/server/api run build && JAVA_HOME=${JAVA_HOME:-$PWD/.tools/jdk/Contents/Home} PATH=$PWD/.tools/jdk/Contents/Home/bin:$PATH firebase emulators:start --project demo-ridge-rush",
+    "dev:cloud": "npm --prefix apps/web run dev:emulators",
+    "test:cloud": "node tests/cloud.e2e.mjs"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.37.0"
   }
 }

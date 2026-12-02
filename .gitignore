@@ -6,3 +6,5 @@ dist/
 .DS_Store
 .tools/
 .vercel
+firestore-debug.log
+firebase-debug.log
