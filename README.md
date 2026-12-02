@@ -1,4 +1,4 @@
-# Ridge Rush
+# Hill Ride
 
 *Every hill has a new challenge.*
 

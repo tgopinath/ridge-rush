@@ -6,7 +6,7 @@ import { UPGRADES, MAX_LEVEL, applyUpgrades, ratings, upgradePrice, ZERO_LEVELS 
 import { COSMETIC_SLOTS, type CosmeticSlot } from '@shared/configs/cosmetics';
 import { buyUpgrade, buyVehicle, customOf, equipCosmetic, selectVehicle, upgradesOf } from '../game/profile';
 import { audio } from '../game/audio';
-import { Coin, Gem, Lock } from './icons';
+import { Coin, Gem, Lock, UPGRADE_ICONS } from './icons';
 import type { UpgradeKind } from '@shared/types/game';
 
 const hex = (n?: number) => `#${(n ?? 0).toString(16).padStart(6, '0')}`;
@@ -63,7 +63,7 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
 
       <div className="garage-main">
         <section className="pcard showroom">
-          <div className="showroom-stage">
+          <div className="showroom-stage stage">
             <VehicleView key={bounce} v={v} c={custom} width={Math.min(320, Math.max(180, vh * 0.5))} className={bounce ? 'pop' : ''} />
           </div>
           <div className="showroom-info">
@@ -101,7 +101,7 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
                   const price = maxed ? 0 : upgradePrice(v, u.kind, level + 1);
                   return (
                     <li key={u.kind} className={flash === u.kind ? 'flash' : ''} onMouseEnter={() => setHoverKind(u.kind)} onMouseLeave={() => setHoverKind(null)}>
-                      <span className="u-icon" aria-hidden>{u.icon}</span>
+                      <span className="u-icon" aria-hidden>{(UPGRADE_ICONS[u.kind] ?? UPGRADE_ICONS.engine)()}</span>
                       <div className="u-text">
                         <b>{u.name} <small>Lv {level}/{MAX_LEVEL}</small></b>
                         <span className="muted">{u.effect}</span>

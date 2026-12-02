@@ -136,7 +136,7 @@ export class Terrain {
       const sx = TERRAIN.flatStart + m * step;
       const sy = this.heightAt(sx);
       decor.push(this.scene.add.image(sx, sy + 8, 'sign').setOrigin(0.5, 1).setScale(0.7).setDepth(1));
-      decor.push(this.scene.add.text(sx, sy - 58, `${m * 100} m`, { fontFamily: 'system-ui, sans-serif', fontSize: '18px', color: '#5a3518', fontStyle: 'bold' }).setOrigin(0.5).setDepth(1));
+      decor.push(this.scene.add.text(sx, sy - 58, `${m * 100} m`, { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontSize: '19px', color: '#4a3020', fontStyle: '600' }).setOrigin(0.5).setDepth(1));
     }
 
     this.chunks.set(index, { index, bodies, gfx: g, decor, sway });

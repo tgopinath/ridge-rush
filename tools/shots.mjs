@@ -1,4 +1,4 @@
-// Portfolio screenshots of the live Ridge Rush site: 600-wide portrait phone JPEGs in prototype/shots/,
+// Portfolio screenshots of the live Hill Ride site: 600-wide portrait phone JPEGs in prototype/shots/,
 // a landscape phone race shot, and a 1440x900 desktop race shot at prototype/web.jpg.
 // Usage: node tools/shots.mjs [url]   (needs playwright-core and Google Chrome)
 import { createRequire } from 'node:module';

@@ -26,7 +26,7 @@ export function App({ onPlay, initialTab = 'home' }: { onPlay: () => void; initi
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
-        <div className="brand">Ridge<br />Rush</div>
+        <div className="brand">Hill<br />Ride</div>
         {([['home', 'Home', HomeIcon], ['garage', 'Garage', GarageIcon], ['worlds', 'Worlds', WorldIcon], ['missions', 'Missions', MissionIcon]] as const).map(([id, label, Icon]) => (
           <button key={id} className={`navbtn ${tab === id ? 'on' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}
             aria-label={id === 'missions' && pending ? 'Missions, rewards waiting' : label}>

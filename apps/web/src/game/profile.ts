@@ -10,7 +10,7 @@ import { WORLD_BY_ID } from '@shared/configs/worlds';
 import { MAX_LEVEL, ZERO_LEVELS, upgradePrice, type UpgradeLevels } from '@shared/configs/upgrades';
 import { COSMETIC_SLOTS, find, type CosmeticSlot } from '@shared/configs/cosmetics';
 import {
-  dailyStatus, dayKey, DAILY_REWARDS, generateMissions, levelFromXp, levelUps, missionProgress, xpForRun,
+  refuelPrice, MAX_REFUELS, dailyStatus, dayKey, DAILY_REWARDS, generateMissions, levelFromXp, levelUps, missionProgress, xpForRun,
   type DailyState, type MissionsDoc, type RunSummary,
 } from '@shared/configs/progression';
 import type { Customization, UpgradeKind } from '@shared/types/game';
@@ -279,9 +279,30 @@ export interface BankResult {
 }
 
 let pendingRun: Promise<string | null> | null = null;
+let refuels = 0;
+
+/** Price of the next refuel in the current race. */
+export const nextRefuelPrice = () => refuelPrice(refuels);
+
+/** Spend wallet coins to refill the tank mid-race (server-checked when signed in). */
+export async function buyFuel(): Promise<Result> {
+  if (refuels >= MAX_REFUELS) return fail('No more refuels this race.');
+  const price = refuelPrice(refuels);
+  if (isCloud()) {
+    const runId = await pendingRun;
+    if (!runId) return fail('Offline — can’t buy fuel right now.');
+    try { await cloudApi!.call('buyFuel', { runId }); refuels++; return { ok: true }; }
+    catch (e) { return fail((e as Error).message); }
+  }
+  if (local.coins < price) return fail(`Need ${(price - local.coins).toLocaleString()} more coins`);
+  commitLocal({ ...local, coins: local.coins - price });
+  refuels++;
+  return { ok: true };
+}
 
 /** Called when a race starts. In cloud mode the server opens the run and notes the time. */
 export function beginRun(vehicleId: string, worldId: string): void {
+  refuels = 0;
   pendingRun = isCloud()
     ? cloudApi!.call<{ runId: string }>('startRun', { vehicleId, worldId }).then((r) => r.runId).catch(() => null)
     : Promise.resolve(null);

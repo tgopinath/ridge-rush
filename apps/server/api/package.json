@@ -1,7 +1,7 @@
 {
   "name": "@ridge-rush/api",
   "private": true,
-  "description": "Ridge Rush Cloud Functions: the authoritative economy (wallet, purchases, run rewards, missions, daily rewards).",
+  "description": "Hill Ride Cloud Functions: the authoritative economy (wallet, purchases, run rewards, missions, daily rewards).",
   "main": "lib/index.js",
   "engines": {
     "node": "22"

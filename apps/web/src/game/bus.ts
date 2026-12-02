@@ -5,7 +5,7 @@ import type { HudState, RunResult } from '@shared/types/game';
 export const bus = new Phaser.Events.EventEmitter();
 
 export const hud: HudState = {
-  fuel: 1, coins: 0, gems: 0, distance: 0, best: 0, rpm: 0, boost: 0, boosting: false, speedKmh: 0, lowFuel: false,
+  fuel: 1, coins: 0, gems: 0, distance: 0, best: 0, rpm: 0, boost: 0, boosting: false, speedKmh: 0, lowFuel: false, showRefuel: false, refuelPrice: 150, canRefuel: false,
 };
 
 export type BusEvents = {

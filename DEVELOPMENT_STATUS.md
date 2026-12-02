@@ -140,6 +140,14 @@ _Last updated: 2026-12-02 (Phase 5)_
 - No password reset or social sign-in yet.
 - If you're offline when a race starts, that race isn't saved, and the game over screen says so. Runs aren't queued to submit later.
 
+## Update — Hill Ride (2026-12-02)
+
+- **Renamed to Hill Ride** (title, manifest, menus, share text). Save keys and the repo name are unchanged, so existing progress carries over.
+- **New look:** dark glass panels, Barlow / Barlow Condensed type, one amber accent, thin bars, line icons instead of emoji. Layouts and controls stay the same.
+- **Refuel with coins:** a Refuel button appears below 40% fuel (key F). It costs 150, then 300, 450… within one race (max 10), paid from the wallet and server-checked (`buyFuel`) when signed in. With an empty tank, the race waits a few extra seconds if you can afford fuel.
+- **Longer runs pay more:** every 100 m pays a growing bonus (+10 at 100 m, +20 at 200 m, …, times the world's coin multiplier). The server's coin limit allows for it.
+- Verified: cloud e2e is now 17/17 (adds refuel pricing and the open-race check); in the browser, milestones paid +10/+20/+30/+40 by 400 m and a refuel cost 150 with the next priced at 300; new styles checked on desktop and phone landscape.
+
 ## Not started
 
 | Phase | Scope |

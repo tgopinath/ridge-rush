@@ -92,6 +92,8 @@ export type GameOverReason = 'driver-down' | 'out-of-fuel';
 export interface HudState {
   fuel: number; coins: number; gems: number; distance: number; best: number;
   rpm: number; boost: number; boosting: boolean; speedKmh: number; lowFuel: boolean;
+  /** refuel button: shown when the tank is low; price of the next refuel; whether the wallet covers it */
+  showRefuel: boolean; refuelPrice: number; canRefuel: boolean;
 }
 
 export interface RunResult {

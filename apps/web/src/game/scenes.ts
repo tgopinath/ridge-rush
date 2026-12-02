@@ -5,7 +5,8 @@ import { Pickups } from './pickups';
 import { Vehicle } from './vehicle';
 import { controls } from './input';
 import { bus, hud } from './bus';
-import { profile, upgradesOf, customOf, beginRun, bankRun } from './profile';
+import { profile, upgradesOf, customOf, beginRun, bankRun, buyFuel, nextRefuelPrice } from './profile';
+import { MILESTONE_STEP, milestoneCoins } from '@shared/configs/progression';
 import { audio } from './audio';
 import { loadSettings, QUALITY } from './settings';
 import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
@@ -189,6 +190,8 @@ export class GameScene extends Phaser.Scene {
   private jumped = false;
   private lastScrape = 0;
   private q = QUALITY_NOW;
+  private lastMilestone = 0;
+  private refueling = false;
   private smokeTimer = 0;
 
   constructor() { super('game'); }
@@ -205,7 +208,7 @@ export class GameScene extends Phaser.Scene {
     Object.assign(this, { upsideDown: 0, lineup: [],
       fuel: stats.fuelCapacity, nitro: NITRO.startAmount, coins: 0, gems: 0, maxX: 0, flips: 0, airTime: 0, totalAir: 0,
       airSpin: 0, stallTimer: 0, emptyTimer: 0, over: false, crashed: false, warnedLowFuel: false, acc: 0,
-      skids: [], skidLevel: 0, wasBoosting: false, jumped: false, lastScrape: 0,
+      skids: [], skidLevel: 0, wasBoosting: false, jumped: false, lastScrape: 0, lastMilestone: 0, refueling: false,
       q: QUALITY[loadSettings().quality],
     });
     this.best = profile.get().best[this.world.id] ?? 0;
@@ -242,6 +245,9 @@ export class GameScene extends Phaser.Scene {
 
     this.createParticles();
     this.listenCollisions();
+    const onRefuel = () => this.refuel();
+    bus.on('refuel', onRefuel);
+    this.events.once('shutdown', () => bus.off('refuel', onRefuel));
     this.events.once('shutdown', () => { this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll(); });
     this.dust.setParticleTint(this.world.palette.dust);
     if (!this.cfg.lineup) beginRun(def.id, this.world.id);
@@ -358,8 +364,16 @@ export class GameScene extends Phaser.Scene {
     // nitro
     if (j.boosting) this.nitro = Math.max(0, this.nitro - NITRO.drainPerSec * j.stats.nitroDrainMul * dt);
 
-    // distance
+    // distance, and milestone coins that grow the farther you go
     this.maxX = Math.max(this.maxX, j.x - this.startX);
+    const reached = Math.floor(this.maxX / PX_PER_METRE / MILESTONE_STEP);
+    while (this.lastMilestone < reached) {
+      this.lastMilestone++;
+      const bonus = Math.round(milestoneCoins(this.lastMilestone) * this.world.coinMultiplier);
+      this.coins += bonus;
+      bus.emit('toast', `${this.lastMilestone * MILESTONE_STEP} m  ·  +${bonus}`, 'bonus');
+      audio.coin('silver');
+    }
 
     // air time + flips
     const da = Phaser.Math.Angle.Wrap(j.angle - this.lastAngle);
@@ -400,8 +414,25 @@ export class GameScene extends Phaser.Scene {
     if (this.fuel <= 0) {
       this.emptyTimer += dt;
       if (Math.abs(j.speed) < 0.35) this.stallTimer += dt; else this.stallTimer = 0;
-      if (this.stallTimer > FUEL.stallSeconds || this.emptyTimer > 12) this.finish('out-of-fuel');
+      // if the wallet can pay for fuel, give the player a moment to tap Refuel
+      const canBuy = hud.canRefuel || this.refueling;
+      if (this.stallTimer > (canBuy ? FUEL.stallSeconds + 4 : FUEL.stallSeconds) || this.emptyTimer > (canBuy ? 16 : 12)) this.finish('out-of-fuel');
     } else { this.stallTimer = 0; this.emptyTimer = 0; }
+  }
+
+  /** Spend wallet coins to fill the tank (server-checked when signed in). */
+  private async refuel(): Promise<void> {
+    if (this.refueling || this.over || this.crashed) return;
+    this.refueling = true;
+    const price = nextRefuelPrice();
+    const r = await buyFuel();
+    this.refueling = false;
+    if (!this.scene.isActive() || this.over) return;
+    if (r.ok) {
+      this.fuel = this.jeep.stats.fuelCapacity; this.warnedLowFuel = false; this.stallTimer = 0; this.emptyTimer = 0;
+      audio.fuel();
+      bus.emit('toast', `Tank filled  ·  −${price.toLocaleString()} coins`, 'good');
+    } else bus.emit('toast', r.reason, 'warn');
   }
 
   private land(air: number): void {
@@ -443,7 +474,7 @@ export class GameScene extends Phaser.Scene {
     if (kind !== 'bronze') this.jeep.driver.react('happy', 0.6);
     // the pickup flies up and fades instead of just vanishing
     this.tweens.add({ targets: sprite, y: y - 60, alpha: 0, scale: sprite.scaleY * 1.4, duration: 380, ease: 'Cubic.easeOut', onComplete: () => sprite.destroy() });
-    const t = this.add.text(x, y - 20, label, { fontFamily: '"Baloo 2", system-ui, sans-serif', fontSize: kind.length > 4 ? '26px' : '22px', color, fontStyle: 'bold', stroke: '#3a2410', strokeThickness: 5 }).setOrigin(0.5).setDepth(8);
+    const t = this.add.text(x, y - 20, label, { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontSize: kind.length > 4 ? '26px' : '24px', color, fontStyle: '600', stroke: '#0e121a', strokeThickness: 4 }).setOrigin(0.5).setDepth(8);
     this.tweens.add({ targets: t, y: y - 90, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 
@@ -545,6 +576,9 @@ export class GameScene extends Phaser.Scene {
     const cap = j.stats.fuelCapacity;
     hud.fuel = this.fuel / cap;
     hud.lowFuel = hud.fuel < FUEL.lowFuelThreshold;
+    hud.refuelPrice = nextRefuelPrice();
+    hud.canRefuel = profile.get().coins >= hud.refuelPrice && !this.refueling;
+    hud.showRefuel = hud.fuel < 0.4 && !this.over && !this.crashed && !this.cfg.lineup;
     hud.coins = this.coins;
     hud.gems = this.gems;
     hud.distance = Math.floor(this.maxX / PX_PER_METRE);

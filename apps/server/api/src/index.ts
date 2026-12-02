@@ -1,5 +1,5 @@
 /**
- * Ridge Rush Cloud Functions — the only code allowed to change a player's economy.
+ * Hill Ride Cloud Functions — the only code allowed to change a player's economy.
  * Clients can read their own documents but can never write them (see firestore.rules); every
  * coin, gem, purchase, reward and record goes through these callables, inside transactions.
  */
@@ -12,7 +12,7 @@ import { WORLD_BY_ID } from '../../../../shared/configs/worlds';
 import { MAX_LEVEL, ZERO_LEVELS, upgradePrice, UPGRADES, type UpgradeLevels } from '../../../../shared/configs/upgrades';
 import { COSMETIC_SLOTS, type CosmeticSlot } from '../../../../shared/configs/cosmetics';
 import {
-  checkRun, dailyStatus, dayKey, DAILY_REWARDS, generateMissions, levelFromXp, levelUps, missionProgress, xpForRun,
+  checkRun, refuelPrice, MAX_REFUELS, dailyStatus, dayKey, DAILY_REWARDS, generateMissions, levelFromXp, levelUps, missionProgress, xpForRun,
   type MissionsDoc, type RunSummary, type DailyState,
 } from '../../../../shared/configs/progression';
 import type { Customization, UpgradeKind } from '../../../../shared/types/game';
@@ -283,6 +283,26 @@ export const finishRun = onCall(async (req) => {
     tx.set(p.r.missions, { ...m, progress });
     tx.update(runRef, { status: 'finished', finishedAt: FieldValue.serverTimestamp(), result: summary, xp, elapsedMs: elapsed });
     return { accepted: true, xp, levelUp: ups.to > ups.from ? ups : null, best: Math.max(prevBest, summary.distance), newRecord, completed };
+  });
+});
+
+/** Refill the tank mid-race with coins from the wallet. Price rises with each refuel in the run. */
+export const buyFuel = onCall(async (req) => {
+  const uid = authed(req);
+  const runRef = db.doc(`raceResults/${String(req.data?.runId ?? 'x')}`);
+  return db.runTransaction(async (tx) => {
+    const runSnap = await tx.get(runRef);
+    const p = await load(tx, uid);
+    const run = runSnap.data();
+    if (!run || run.uid !== uid || run.status !== 'started') fail('No race in progress.');
+    const n = Number(run!.refuels ?? 0);
+    if (n >= MAX_REFUELS) fail('No more refuels this race.');
+    const price = refuelPrice(n);
+    if (p.user.coins < price) fail(`Need ${(price - p.user.coins).toLocaleString()} more coins`);
+    tx.update(p.r.user, { coins: p.user.coins - price });
+    tx.update(runRef, { refuels: n + 1 });
+    event(tx, uid, 'buy-fuel', { runId: runRef.id, price, n: n + 1 });
+    return { price, refuels: n + 1, next: refuelPrice(n + 1) };
   });
 });
 

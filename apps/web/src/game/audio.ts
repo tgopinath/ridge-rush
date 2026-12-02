@@ -1,5 +1,5 @@
 /**
- * Ridge Rush audio. Web Audio only, no library.
+ * Hill Ride audio. Web Audio only, no library.
  *
  * - Engine, skid, wind, birds, nitro, coins, gems, fuel, jingles and both music tracks are
  *   synthesised here (original, licence-free).

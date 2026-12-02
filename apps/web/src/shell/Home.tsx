@@ -6,7 +6,7 @@ import { VEHICLE_BY_ID, VEHICLES } from '@shared/configs/vehicles';
 import { WORLD_BY_ID } from '@shared/configs/worlds';
 import { customOf, rename } from '../game/profile';
 import { WorldArt } from './Worlds';
-import { Coin } from './icons';
+import { Coin, Pen } from './icons';
 import type { Tab } from './App';
 
 export function Home({ onPlay, go, openAccount }: { onPlay: () => void; go: (t: Tab) => void; openAccount: () => void }) {
@@ -29,7 +29,7 @@ export function Home({ onPlay, go, openAccount }: { onPlay: () => void; go: (t: 
               <input name="n" defaultValue={p.name} maxLength={16} autoFocus aria-label="Driver name" onBlur={(e) => { rename(e.currentTarget.value); setEditing(false); }} />
             </form>
           ) : (
-            <button className="linkish" onClick={() => setEditing(true)} aria-label="Edit driver name">{p.name} ✎</button>
+            <button className="linkish" onClick={() => setEditing(true)} aria-label="Edit driver name">{p.name} <Pen /></button>
           )}
           <button className={`save-chip ${s.mode}`} onClick={openAccount}>
             {s.mode === 'cloud' ? (s.account?.guest ? 'Guest · cloud save' : 'Cloud save') : s.mode === 'connecting' ? 'Connecting…' : s.cloudAvailable ? 'Saved on this device · Sign in' : 'Saved on this device'}
@@ -40,7 +40,7 @@ export function Home({ onPlay, go, openAccount }: { onPlay: () => void; go: (t: 
           <div className="bar"><i style={{ width: `${(lv.into / lv.need) * 100}%` }} /></div>
           <span className="muted small">{p.runs} runs · {fmt(p.totalDistance)} m</span>
         </div>
-        <div className="featured">
+        <div className="featured stage">
           <VehicleView v={v} c={customOf(v.id)} width={Math.min(300, Math.max(170, vh * 0.42))} />
           <div className="featured-name">{v.name}</div>
         </div>

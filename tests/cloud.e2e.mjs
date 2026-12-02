@@ -27,7 +27,7 @@ const step = async (name, fn) => { await fn(); passed++; console.log(`  ✓ ${na
 // throwaway test identity, created only inside the local emulator
 const email = `e2e-${Date.now()}@example.test`, password = `pw-${Math.random().toString(36).slice(2)}`;
 
-console.log('Ridge Rush cloud e2e');
+console.log('Hill Ride cloud e2e');
 await step('sign up and create profile', async () => {
   await A.createUserWithEmailAndPassword(auth, email, password);
   const r = await call('ensureProfile');
@@ -61,15 +61,24 @@ await step('honest run is accepted and rewarded', async () => {
   const { runId } = await call('startRun', { vehicleId: 'starter-jeep', worldId: 'green-hills' });
   firstRun = runId;
   await wait(12000); // 12 s of "driving"
-  const r = await call('finishRun', { runId, distance: 520, coins: 5200, gems: 1, flips: 1, airTime: 3.5 });
+  const r = await call('finishRun', { runId, distance: 520, coins: 7000, gems: 1, flips: 1, airTime: 3.5 });
   assert.equal(r.accepted, true, JSON.stringify(r));
   assert.ok(r.xp > 0); assert.equal(r.newRecord, true);
   const u = await doc('users', uid);
-  assert.ok(u.coins >= 5200, `coins ${u.coins}`); assert.equal(u.gems >= 1, true);
+  assert.ok(u.coins >= 7000, `coins ${u.coins}`); assert.equal(u.gems >= 1, true);
   assert.equal((await doc('playerStats', uid)).best['green-hills'], 520);
 });
 await step('same run cannot be submitted twice', async () => {
   await rejects(call('finishRun', { runId: firstRun, distance: 520, coins: 5200, gems: 1, flips: 1, airTime: 3.5 }), /already submitted/);
+});
+await step('refuel with coins: price rises, needs an open race', async () => {
+  await rejects(call('buyFuel', { runId: firstRun }), /No race in progress/);
+  const before = (await doc('users', uid)).coins;
+  const { runId } = await call('startRun', { vehicleId: 'starter-jeep', worldId: 'green-hills' });
+  const a = await call('buyFuel', { runId }); assert.equal(a.price, 150); assert.equal(a.next, 300);
+  const b = await call('buyFuel', { runId }); assert.equal(b.price, 300);
+  assert.equal((await doc('users', uid)).coins, before - 450);
+  assert.equal((await doc('raceResults', runId)).refuels, 2);
 });
 await step('impossible distance is rejected with no reward', async () => {
   const before = (await doc('users', uid)).coins;

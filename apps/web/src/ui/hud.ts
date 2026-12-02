@@ -47,6 +47,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
         <span class="fuel-ico">${ICON.fuel}</span>
         <div class="fuel-bar" role="meter" aria-label="Fuel" aria-valuemin="0" aria-valuemax="100"><div class="fuel-fill"></div></div>
       </div>
+      <button class="refuel-btn" id="btn-refuel" hidden aria-label="Refuel"><span>Refuel</span><span class="coin-ico"></span><b id="h-refuel">150</b></button>
       <div class="counters">
         <span class="ctr">${ICON.coin}<b id="h-coins">0</b></span>
         <span class="ctr">${ICON.gem}<b id="h-gems">0</b></span>
@@ -72,7 +73,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
       <button class="btn" data-act="restart">Restart</button>
       <button class="btn" data-act="settings">Settings</button>
       <button class="btn" data-act="menu">Quit to menu</button>
-      <p class="keys">Keys: → / D gas · ← / A brake · Space nitro · P pause · R restart</p>
+      <p class="keys">Keys: → / D gas · ← / A brake · Space nitro · F refuel · P pause · R restart</p>
     </div>
   </div>
   <div class="overlay" id="ov-over" hidden>
@@ -131,6 +132,8 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   hold($('#pedal-gas', root), 'gas');
   hold($('#pedal-brake', root), 'brake');
   hold($('#btn-nitro', root), 'nitro');
+  $('#btn-refuel', root).addEventListener('click', () => bus.emit('refuel'));
+  window.addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && !$('#btn-refuel', root).hidden) bus.emit('refuel'); });
 
   const ovPause = $('#ov-pause', root), ovOver = $('#ov-over', root);
   $('#btn-pause', root).addEventListener('click', () => togglePause());
@@ -238,7 +241,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     dist: $('#h-dist', root), best: $('#h-best', root), low: $('#low-fuel', root), speed: $('#h-speed', root),
     rpmNeedle: $('#g-rpm .g-needle', root), rpmFill: $('#g-rpm .g-fill', root),
     boostNeedle: $('#g-boost .g-needle', root), boostFill: $('#g-boost .g-fill', root), boostG: $('#g-boost', root),
-    nitro: $('#btn-nitro', root),
+    nitro: $('#btn-nitro', root), refuel: $<HTMLButtonElement>('#btn-refuel', root), refuelPrice: $('#h-refuel', root),
   };
   const prev: Record<string, string | number | boolean> = {};
   const set = (k: string, v: string | number | boolean, fn: () => void) => { if (prev[k] !== v) { prev[k] = v; fn(); } };
@@ -256,6 +259,10 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     const boost = Math.round(hud.boost * 200) / 200;
     set('boost', boost, () => { el.boostNeedle.style.transform = `rotate(${-120 + boost * 240}deg)`; el.boostFill.style.strokeDashoffset = String(100 - boost * 100); el.nitro.classList.toggle('empty', boost <= 0); });
     set('boosting', hud.boosting, () => { el.boostG.classList.toggle('active', hud.boosting); });
+    set('showRefuel', hud.showRefuel, () => { el.refuel.hidden = !hud.showRefuel; });
+    set('refuelPrice', hud.refuelPrice, () => { el.refuelPrice.textContent = hud.refuelPrice.toLocaleString(); });
+    set('canRefuel', hud.canRefuel, () => { el.refuel.classList.toggle('cant', !hud.canRefuel); el.refuel.setAttribute('aria-label', hud.canRefuel ? `Refuel for ${hud.refuelPrice} coins` : 'Not enough coins to refuel'); });
+    set('empty', hud.fuel <= 0, () => { el.refuel.classList.toggle('urgent', hud.fuel <= 0); });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -266,9 +273,9 @@ function bump(n: HTMLElement): void {
 }
 
 async function share(r: RunResult): Promise<void> {
-  const text = `I drove ${r.distance} m on ${WORLD_BY_ID[r.worldId]?.name ?? 'the hills'} in Ridge Rush and grabbed ${r.coins} coins!`;
+  const text = `I drove ${r.distance} m on ${WORLD_BY_ID[r.worldId]?.name ?? 'the hills'} in Hill Ride and grabbed ${r.coins} coins!`;
   try {
-    if (navigator.share) await navigator.share({ title: 'Ridge Rush', text, url: location.href });
+    if (navigator.share) await navigator.share({ title: 'Hill Ride', text, url: location.href });
     else { await navigator.clipboard.writeText(`${text} ${location.href}`); bus.emit('toast', 'Result copied', 'good'); }
   } catch { /* user cancelled */ }
 }

@@ -15,6 +15,7 @@ The backend is **Firebase**: Auth (email/password + anonymous guest), Cloud Fire
 | `buyWorld` | `{ id }` | `{ ok }` | Not owned; enough coins |
 | `startRun` | `{ vehicleId, worldId }` | `{ runId }` | Vehicle and world owned; stores the server start time |
 | `finishRun` | `{ runId, distance, coins, gems, flips, airTime }` | `{ accepted, reason?, xp, levelUp, best, newRecord, completed[] }` | Run belongs to caller and is still open (only once); `checkRun()` plausibility vs server-measured time; rejected runs grant nothing |
+| `buyFuel` | `{ runId }` | `{ price, refuels, next }` | Race open and yours; ≤ 10 refuels a race; price 150 × (refuels so far + 1), paid from the wallet |
 | `claimDaily` | — | `{ coins, gems, streak }` | Once per UTC day; streak resets after a missed day |
 | `claimMission` | `{ index }` | `{ coins, xp, levelUp }` | Today's mission, finished, not yet claimed |
 
@@ -34,7 +35,7 @@ No client can write any document (`firebase/firestore.rules`). `friends`, `leade
 
 ## Anti-cheat: what is and isn't covered
 
-- **Covered:** balances, ownership and prices live on the server; duplicate submits are refused; runs are checked against server-measured time (top average speed, air time ≤ time, flips vs air time, coins and gems per metre per world); malformed numbers are refused; another player's run can't be finished; everything is logged.
+- **Covered:** balances, ownership and prices live on the server; duplicate submits are refused; runs are checked against server-measured time (top average speed, air time ≤ time, flips vs air time, coins and gems per metre per world, including the distance-milestone bonus); malformed numbers are refused; another player's run can't be finished; everything is logged.
 - **Not covered yet:** a client that reports *plausible* fake numbers (for example coins just under the cap) is accepted. Closing that gap means replaying recorded inputs on the server with a deterministic physics step, planned together with ghost racing (Phase 7).
 
 ## Shared rules

@@ -1,3 +1,4 @@
+import type React from "react";
 export const Coin = () => <span className="ico-coin" aria-hidden />;
 export const Gem = () => <span className="ico-gem" aria-hidden />;
 export const HomeIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor" /></svg>;
@@ -5,3 +6,16 @@ export const GarageIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M2
 export const WorldIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M2 19c3-6 5-9 8-9s4 4 6 4 3-2 6-4v9z" fill="currentColor" /><circle cx="17" cy="6" r="3" fill="currentColor" /></svg>;
 export const Lock = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z" fill="currentColor" /></svg>;
 export const MissionIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M5 3h2v18H5zM8 4h11l-2.5 4L19 12H8z" fill="currentColor" /></svg>;
+
+/** Line icons for the upgrade list (stroke = currentColor). */
+const S = (d: string) => () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
+export const UPGRADE_ICONS: Record<string, () => React.JSX.Element> = {
+  engine: S('M4 10h3l2-3h6v3h2l2 2v4h-2v2h-4l-2-2H9v-2H7v2H4zM12 4v3'),
+  suspension: S('M12 3v3M8 6h8M9 9l6 2-6 2 6 2-6 2M8 19h8M12 19v2'),
+  tires: S('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 3v5M12 16v5M3 12h5M16 12h5'),
+  fuel: S('M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3M8 7h4'),
+  turbo: S('M13 2 4 14h7l-1 8 9-12h-7z'),
+  awd: S('M5 7h14M5 17h14M8 7v10M16 7v10M3 5v4M21 5v4M3 15v4M21 15v4'),
+  stability: S('M12 3v18M5 7h14M5 7l-3 7a4 4 0 0 0 6 0zM19 7l-3 7a4 4 0 0 0 6 0zM8 21h8'),
+};
+export const Pen = () => <svg className="pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>;
