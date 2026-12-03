@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { buildTextures, buildHillStrip, buildCloud } from './textures';
+import { buildTextures, buildHillStrip, buildCloud, HQ } from './textures';
 import { Terrain } from './terrain';
 import { Pickups } from './pickups';
 import { Vehicle } from './vehicle';
@@ -35,6 +35,7 @@ export class BootScene extends Phaser.Scene {
 // ------------------------------------------------------------------ Parallax background
 export class BackgroundScene extends Phaser.Scene {
   private sky!: Phaser.GameObjects.Graphics;
+  private haze!: Phaser.GameObjects.Graphics;
   private far!: Phaser.GameObjects.TileSprite;
   private near!: Phaser.GameObjects.TileSprite;
   private clouds: { img: Phaser.GameObjects.Image; depth: number; x: number; y: number }[] = [];
@@ -75,8 +76,9 @@ export class BackgroundScene extends Phaser.Scene {
       const img = this.add.image(0, 0, 'cloud').setAlpha(0.9);
       this.clouds.push({ img, depth: 0.03 + Math.random() * 0.06, x: Math.random() * 2400, y: 0.06 + Math.random() * 0.3 });
     }
-    this.far = this.add.tileSprite(0, 0, 10, 10, 'hills-far').setOrigin(0, 1);
-    this.near = this.add.tileSprite(0, 0, 10, 10, 'hills-near').setOrigin(0, 1);
+    this.far = this.add.tileSprite(0, 0, 10, 10, 'hills-far').setOrigin(0, 1).setTileScale(1 / HQ);
+    this.haze = this.add.graphics();
+    this.near = this.add.tileSprite(0, 0, 10, 10, 'hills-near').setOrigin(0, 1).setTileScale(1 / HQ);
     this.snow = this.add.particles(0, 0, 'flake', {
       x: { min: 0, max: 2400 }, y: -10, lifespan: 7000, speedY: { min: 40, max: 110 }, speedX: { min: -40, max: 10 },
       scale: { min: 0.5, max: 1.6 }, alpha: { min: 0.5, max: 0.95 }, frequency: 60 / QUALITY_NOW.particles, emitting: false,
@@ -95,7 +97,11 @@ export class BackgroundScene extends Phaser.Scene {
     this.far.setSize(w / (s * 1.1), 300).setScale(s * 1.1);
     this.near.setSize(w / (s * 1.25), 260).setScale(s * 1.25);
     this.clouds.forEach((c) => c.img.setScale((s * (0.7 + c.depth * 6)) / 3));
-    this.sun.setPosition(w * 0.78, h * 0.2).setScale(s * (this.world.sky === 'moon-night' ? 0.7 : 0.9));
+    this.sun.setPosition(w * 0.78, h * 0.2);
+    // aerial haze between the far and near hills: distant land fades into the sky colour
+    this.haze.clear();
+    this.haze.fillGradientStyle(p.skyBottom, p.skyBottom, p.skyBottom, p.skyBottom, 0, 0, 0.55, 0.55);
+    this.haze.fillRect(0, h * 0.45, w, h * 0.4);
     this.stars.clear();
     if (this.world.stars) {
       for (let i = 0; i < 140; i++) { this.stars.fillStyle(0xffffff, 0.3 + ((i * 37) % 70) / 100); this.stars.fillCircle((i * 977) % w, ((i * 613) % (h * 0.75)), i % 9 === 0 ? 1.8 * s : 0.9 * s); }
@@ -111,9 +117,10 @@ export class BackgroundScene extends Phaser.Scene {
     // behind the menus the landscape drifts slowly by itself
     const cx = cam ? cam.midPoint.x : this.time.now * 0.06, cy = cam ? cam.midPoint.y : TERRAIN.baseY - 120;
     const lift = Phaser.Math.Clamp((TERRAIN.baseY - cy) * 0.12 * s, -h * 0.15, h * 0.35);
-    this.far.tilePositionX = cx * 0.12;
+    this.far.tilePositionX = cx * 0.12 * HQ;
     this.far.y = h * 0.86 + lift * 0.5;
-    this.near.tilePositionX = cx * 0.28;
+    this.haze.y = lift * 0.5;
+    this.near.tilePositionX = cx * 0.28 * HQ;
     this.near.y = h * 1.0 + lift;
     const span = w + 400 * s;
     this.clouds.forEach((c) => {
@@ -121,7 +128,7 @@ export class BackgroundScene extends Phaser.Scene {
       c.img.setPosition(x, h * c.y + lift * 0.2);
     });
     // the sun's glow breathes a little ("lighting")
-    this.sun.setY(h * 0.2 + lift * 0.1).setScale(s * (0.9 + Math.sin(this.time.now / 900) * 0.025));
+    this.sun.setY(h * 0.2 + lift * 0.1).setScale((s / HQ) * (this.world.sky === 'moon-night' ? 0.7 : 0.9) * (1 + Math.sin(this.time.now / 900) * 0.028));
     // a small flock crosses the sky now and then
     if (this.time.now > this.nextFlock && this.world.birds) {
       this.nextFlock = this.time.now + 14000 + Math.random() * 16000;

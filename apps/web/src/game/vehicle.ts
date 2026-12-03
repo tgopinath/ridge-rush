@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Customization } from '@shared/types/game';
 import type { EffectiveStats } from '@shared/configs/upgrades';
-import { TEX_SCALE } from './textures';
+import { TEX_SCALE, HQ } from './textures';
 import { Driver } from './driver';
 import { vehicleTexture, wheelTexture, driverTextures } from './vehicleArt';
 
@@ -31,6 +31,8 @@ export class Vehicle {
   private wheelSprites: Phaser.GameObjects.Image[] = [];
   private fx: Phaser.GameObjects.Graphics; // struts, tracks, ski, hover glow
   private belt?: Phaser.GameObjects.Graphics;
+  private shadow: Phaser.GameObjects.Image;
+  private contactShadows: Phaser.GameObjects.Image[] = [];
 
   /** 1 when a wheel / pad touches the ground this step (set by the scene). */
   contacts = [0, 0];
@@ -81,11 +83,14 @@ export class Vehicle {
     const tex = vehicleTexture(scene, s, custom);
     this.bodySprite = scene.add.image(x, y, tex.key).setOrigin(tex.originX, tex.originY).setScale(TEX_SCALE).setDepth(5);
     this.fx = scene.add.graphics().setDepth(4.9);
+    // ground shadow: follows the vehicle along the terrain, shrinks and fades as it gets air
+    this.shadow = scene.add.image(x, y, 'shadow').setDepth(2.55).setAlpha(0);
+    if (!s.hover) this.contactShadows = s.wheelX.map(() => scene.add.image(x, y, 'shadow').setDepth(2.56).setAlpha(0));
     if (s.tracks) this.belt = scene.add.graphics().setDepth(5.4);
     const wkey = wheelTexture(scene, custom.rim, custom.tyre);
     this.wheels.forEach((_, i) => {
       const hidden = s.hideWheels || (s.ski && i === 1);
-      this.wheelSprites.push(scene.add.image(x, y, wkey).setScale(s.wheelRadius[i] / 48).setDepth(5.5).setVisible(!hidden));
+      this.wheelSprites.push(scene.add.image(x, y, wkey).setScale(s.wheelRadius[i] / (48 * HQ)).setDepth(5.5).setVisible(!hidden));
     });
   }
 
@@ -197,6 +202,8 @@ export class Vehicle {
 
     this.wheels.forEach((w, i) => this.wheelSprites[i].setPosition(w.position.x, w.position.y).setRotation(w.angle));
 
+    this.updateShadow();
+
     const g = this.fx; g.clear();
     if (s.hover) {
       // thruster glow, stronger with throttle
@@ -254,6 +261,30 @@ export class Vehicle {
     }
   }
 
+  /** Soft shadow on the ground under the vehicle (sun is high and slightly to the right). */
+  private updateShadow(): void {
+    const s = this.stats;
+    const x = this.x - 14; // sun is up and to the right, so the shadow falls a little behind
+    const gy = this.heightAt(x);
+    if (gy > 1e8) return;
+    const bottom = this.y + (s.hover ? s.chassisHeight / 2 : s.suspensionLength + Math.max(...s.wheelRadius) - 6);
+    const air = Math.max(0, gy - bottom);
+    const f = Phaser.Math.Clamp(1 - air / 280, 0.12, 1);
+    const span = s.hover ? s.chassisWidth : Math.abs(s.wheelX[1] - s.wheelX[0]) + s.wheelRadius[0] + s.wheelRadius[1] + 24;
+    // lies on the grass just below the surface line (so it isn't drawn over the sky)
+    const slope = Math.atan2(this.heightAt(x + 20) - this.heightAt(x - 20), 40);
+    this.shadow.setPosition(x - Math.sin(slope) * 9, gy + 9 * Math.cos(slope)).setRotation(slope)
+      .setDisplaySize(span * (0.7 + 0.3 * f) * 1.2, 20 * (0.55 + 0.45 * f)).setAlpha(0.6 * f);
+    // darker contact spots right under each tyre
+    this.contactShadows.forEach((cs, i) => {
+      const w = this.wheels[i].position, r = s.wheelRadius[i];
+      const wy = this.heightAt(w.x), gap = Math.max(0, wy - (w.y + r));
+      const k = Phaser.Math.Clamp(1 - gap / 60, 0, 1);
+      cs.setPosition(w.x - 3, wy + 6).setRotation(Math.atan2(this.heightAt(w.x + 10) - this.heightAt(w.x - 10), 20))
+        .setDisplaySize(r * 2.3, 9 * (0.6 + 0.4 * k)).setAlpha(0.55 * k);
+    });
+  }
+
   exhaust(): { x: number; y: number; angle: number } {
     const p = this.local(this.stats.exhaust.x, this.stats.exhaust.y);
     return { ...p, angle: this.chassis.angle };
@@ -270,6 +301,8 @@ export class Vehicle {
     }
     [this.bodySprite, this.fx, ...this.wheelSprites].forEach((o) => o.destroy());
     this.belt?.destroy();
+    this.shadow.destroy();
+    this.contactShadows.forEach((c) => c.destroy());
     this.driver.destroy();
   }
 }

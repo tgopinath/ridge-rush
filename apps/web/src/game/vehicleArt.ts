@@ -1,14 +1,67 @@
 import Phaser from 'phaser';
 import type { Customization, VehicleDef } from '@shared/types/game';
 import { find } from '@shared/configs/cosmetics';
+import { HQ } from './textures';
 
 /**
  * Original vehicle artwork, drawn in code. Each vehicle is drawn in its own local coordinates
  * (display px, chassis centre = 0,0) so the art lines up with the physics geometry, then baked
  * into a texture at 2x. Paint, skin and sticker are baked in, so each combination is one texture.
  */
-const K = 2; // texture pixels per display px
+const K = 2 * HQ; // texture pixels per display px
 const PAD_X = 50, TOP = 120, BOTTOM = 80;
+
+/**
+ * Polishes a baked vehicle texture with Canvas 2D (things Phaser's graphics can't do):
+ * a soft dark rim that separates the vehicle from the scenery, top-down light and shade,
+ * and a faint warm light from the front where the sun sits.
+ */
+function finishBody(scene: Phaser.Scene, key: string, oy: number, v: VehicleDef): void {
+  const tex = scene.textures.get(key) as Phaser.Textures.CanvasTexture;
+  const canvas = tex.getSourceImage() as HTMLCanvasElement;
+  const W = canvas.width, H = canvas.height;
+  const ctx = canvas.getContext('2d')!;
+  // rim: a dark silhouette offset around the art, drawn underneath it
+  const sil = document.createElement('canvas'); sil.width = W; sil.height = H;
+  const sc = sil.getContext('2d')!;
+  sc.drawImage(canvas, 0, 0);
+  sc.globalCompositeOperation = 'source-in';
+  sc.fillStyle = 'rgba(16, 18, 24, 0.55)'; sc.fillRect(0, 0, W, H);
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const oc = out.getContext('2d')!;
+  const d = 0.9 * K;
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; oc.drawImage(sil, Math.cos(a) * d, Math.sin(a) * d); }
+  oc.drawImage(canvas, 0, 0);
+  // light & shade, only where there is paint (source-atop)
+  oc.globalCompositeOperation = 'source-atop';
+  const top = oy - 70 * K, bottom = oy + (v.suspensionLength + 6) * K;
+  const gv = oc.createLinearGradient(0, top, 0, bottom);
+  gv.addColorStop(0, 'rgba(255,255,255,0.20)'); gv.addColorStop(0.42, 'rgba(255,255,255,0)');
+  gv.addColorStop(0.66, 'rgba(0,0,0,0)'); gv.addColorStop(1, 'rgba(0,0,0,0.30)');
+  oc.fillStyle = gv; oc.fillRect(0, 0, W, H);
+  const gh = oc.createLinearGradient(0, 0, W, 0);
+  gh.addColorStop(0, 'rgba(0,0,0,0.10)'); gh.addColorStop(0.55, 'rgba(0,0,0,0)'); gh.addColorStop(1, 'rgba(255,236,190,0.12)');
+  oc.fillStyle = gh; oc.fillRect(0, 0, W, H);
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(out, 0, 0);
+  tex.refresh();
+}
+
+/** Round shading on a wheel: rim edge darker, hub brighter. Rotation-invariant, so it can spin. */
+function finishWheel(scene: Phaser.Scene, key: string): void {
+  const tex = scene.textures.get(key) as Phaser.Textures.CanvasTexture;
+  const canvas = tex.getSourceImage() as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  const R = canvas.width / 2;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const g = ctx.createRadialGradient(R, R, R * 0.05, R, R, R);
+  g.addColorStop(0, 'rgba(255,255,255,0.22)'); g.addColorStop(0.42, 'rgba(255,255,255,0.04)');
+  g.addColorStop(0.5, 'rgba(0,0,0,0.12)'); g.addColorStop(0.75, 'rgba(255,255,255,0.05)'); g.addColorStop(1, 'rgba(0,0,0,0.35)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, R * 2, R * 2);
+  ctx.restore();
+  tex.refresh();
+}
 
 export function shade(c: number, f: number): number {
   const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
@@ -299,12 +352,12 @@ export function vehicleTexture(scene: Phaser.Scene, v: VehicleDef, c: Customizat
     const paint: Paint = { base, light: shade(base, 0.3), dark: shade(base, -0.22), trim: shade(base, -0.5) };
     const g = scene.make.graphics({ x: 0, y: 0 }, false);
     const pen = new Pen(g, ox, oy);
-    g.fillStyle(0x000000, 0.1); g.fillEllipse(ox, oy + (v.suspensionLength + Math.max(...v.wheelRadius) - 4) * K, (v.chassisWidth + 20) * K, 10 * K);
     const drawn = DRAW[v.art](pen, paint, v);
     skin(pen, c.skin, drawn.body, paint);
     sticker(pen, c.sticker, drawn.decal);
     g.generateTexture(key, W, H);
     g.destroy();
+    finishBody(scene, key, oy, v);
   }
   return { key, originX: ox / W, originY: oy / H };
 }
@@ -315,6 +368,7 @@ export function wheelTexture(scene: Phaser.Scene, rimId: string, tyreId: string)
   if (scene.textures.exists(key)) return key;
   const rim = find('rim', rimId).color ?? 0xc5ccd4;
   const R = 48, g = scene.make.graphics({ x: 0, y: 0 }, false);
+  g.scaleCanvas(HQ, HQ);
   g.fillStyle(0x17171b, 1); g.fillCircle(R, R, R);
   if (tyreId === 'lug') {
     g.fillStyle(0x2c2c32, 1);
@@ -345,8 +399,9 @@ export function wheelTexture(scene: Phaser.Scene, rimId: string, tyreId: string)
   g.fillStyle(0xffffff, 0.3); g.slice(R, R, 22, Math.PI * 1.1, Math.PI * 1.6, false); g.fillPath();
   g.fillStyle(0xf0f2f5, 1); g.fillCircle(R, R, 6);
   g.fillStyle(0xd8342c, 1); g.fillCircle(R, R, 3);
-  g.generateTexture(key, R * 2, R * 2);
+  g.generateTexture(key, R * 2 * HQ, R * 2 * HQ);
   g.destroy();
+  finishWheel(scene, key);
   return key;
 }
 
@@ -358,23 +413,24 @@ export function driverTextures(scene: Phaser.Scene, helmetId: string, jacketId: 
   const jc = j.color ?? 0x2f6fd6, jd = j.color2 ?? 0x24539e, hc = h.color ?? 0xffb21c, hb = h.color2 ?? 0xd8342c;
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
   // torso
+  g.scaleCanvas(HQ, HQ);
   g.fillStyle(jd, 1); g.fillRoundedRect(8, 8, 44, 58, 16);
   g.fillStyle(jc, 1); g.fillRoundedRect(8, 8, 38, 50, 16);
   g.fillStyle(shade(jc, 0.3), 1); g.fillRoundedRect(14, 12, 10, 34, 5);
   g.fillStyle(0xffc61a, 1); g.fillRect(8, 40, 44, 6);
   g.fillStyle(0xf2f2f2, 1); g.fillTriangle(34, 8, 46, 8, 40, 20);
-  g.generateTexture(`driver-body-${suffix}`, 60, 70);
+  g.generateTexture(`driver-body-${suffix}`, 60 * HQ, 70 * HQ);
   // arm
-  g.clear();
+  g.clear(); g.scaleCanvas(HQ, HQ);
   g.fillStyle(jd, 1); g.fillRoundedRect(0, 4, 40, 16, 8);
   g.fillStyle(jc, 1); g.fillRoundedRect(0, 4, 36, 11, 6);
   g.fillStyle(0xffffff, 1); g.fillRoundedRect(34, 3, 8, 18, 3);
   g.fillStyle(0xf2c39b, 1); g.fillCircle(48, 12, 9);
   g.fillStyle(0xd9a37a, 1); g.fillCircle(51, 15, 4);
-  g.generateTexture(`driver-arm-${suffix}`, 58, 24);
+  g.generateTexture(`driver-arm-${suffix}`, 58 * HQ, 24 * HQ);
   // heads: one per expression
   for (const mood of ['calm', 'grit', 'wow', 'happy', 'dizzy'] as const) {
-    g.clear();
+    g.clear(); g.scaleCanvas(HQ, HQ);
     g.fillStyle(0xf2c39b, 1); g.fillCircle(34, 38, 23);
     g.fillStyle(0xe6ad84, 1); g.fillCircle(20, 46, 7);
     g.fillStyle(0xf28c7a, 0.5); g.fillCircle(46, 48, 5);
@@ -399,7 +455,7 @@ export function driverTextures(scene: Phaser.Scene, helmetId: string, jacketId: 
       g.lineStyle(2.5, 0x7a3b20, 1); g.beginPath(); g.moveTo(40, 55); g.lineTo(44, 52); g.lineTo(48, 55); g.lineTo(52, 52); g.lineTo(56, 55); g.strokePath();
     }
     g.fillStyle(0xffffff, 0.7); g.fillRect(37, 36, 3, 2);
-    g.generateTexture(`head-${mood}-${suffix}`, 68, 66);
+    g.generateTexture(`head-${mood}-${suffix}`, 68 * HQ, 66 * HQ);
   }
   g.destroy();
   return suffix;

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TEX_SCALE } from './textures';
+import { TEX_SCALE, HQ } from './textures';
 
 export type Mood = 'calm' | 'grit' | 'wow' | 'happy' | 'dizzy';
 
@@ -53,7 +53,7 @@ export class Driver {
     this.wheel = scene.add.image(0, 0, 'steering').setScale(ts).setDepth(d).setVisible(!opts.handlebars);
     this.arm = scene.add.image(0, 0, `driver-arm-${this.suffix}`).setScale(ts).setOrigin(0.05, 0.5).setDepth(d + 0.05);
     this.head = scene.add.image(0, 0, `head-calm-${this.suffix}`).setScale(ts).setDepth(d + 0.1);
-    this.stars = [0, 1, 2].map(() => scene.add.image(0, 0, 'star').setScale(0.55).setDepth(5.2).setVisible(false));
+    this.stars = [0, 1, 2].map(() => scene.add.image(0, 0, 'star').setScale(0.55 / HQ).setDepth(5.2).setVisible(false));
   }
 
   /** Short expression change (pickup, flip…) */

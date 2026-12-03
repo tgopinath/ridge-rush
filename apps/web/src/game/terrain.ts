@@ -3,7 +3,7 @@ import { groundY } from './terrainHeight';
 import { mulberry32 } from './rng';
 import { TERRAIN, PX_PER_METRE } from '@shared/constants/game';
 import type { WorldDef } from '@shared/types/game';
-import { TEX_SCALE } from './textures';
+import { TEX_SCALE, HQ } from './textures';
 import { QUALITY, loadSettings } from './settings';
 
 interface Chunk {
@@ -110,7 +110,7 @@ export class Terrain {
     // grass tufts along the lip (in front of the ground, behind the jeep)
     for (let tx = x0 + rnd() * 40; this.world.tufts && tx < x0 + CHUNK_W; tx += (34 + rnd() * 60) / this.q.decor) {
       if (Math.abs(this.slopeAt(tx)) > 0.7) continue;
-      const tuft = this.scene.add.image(tx, this.heightAt(tx) + 4, 'tuft').setOrigin(0.5, 1).setScale(0.7 + rnd() * 0.5).setDepth(2.6);
+      const tuft = this.scene.add.image(tx, this.heightAt(tx) + 4, 'tuft').setOrigin(0.5, 1).setScale((0.7 + rnd() * 0.5) / HQ).setDepth(2.6);
       if (rnd() < 0.5) tuft.setFlipX(true);
       decor.push(tuft); sway.push({ img: tuft, amp: 0.12, phase: tx * 0.02 });
     }
@@ -135,7 +135,7 @@ export class Terrain {
     for (let m = Math.max(1, Math.ceil((x0 - TERRAIN.flatStart) / step)); TERRAIN.flatStart + m * step < x0 + CHUNK_W; m++) {
       const sx = TERRAIN.flatStart + m * step;
       const sy = this.heightAt(sx);
-      decor.push(this.scene.add.image(sx, sy + 8, 'sign').setOrigin(0.5, 1).setScale(0.7).setDepth(1));
+      decor.push(this.scene.add.image(sx, sy + 8, 'sign').setOrigin(0.5, 1).setScale(0.7 / HQ).setDepth(1));
       decor.push(this.scene.add.text(sx, sy - 58, `${m * 100} m`, { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontSize: '19px', color: '#4a3020', fontStyle: '600' }).setOrigin(0.5).setDepth(1));
     }
 
