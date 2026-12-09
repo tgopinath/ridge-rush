@@ -44,6 +44,11 @@ html, body {
   font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased;
 }
 #game, #game canvas { position: fixed; inset: 0; display: block; }
+/* Phaser marks the zoomed canvas "pixelated"; smooth scaling keeps edges soft when the render resolution is capped below the screen's. */
+#game canvas { image-rendering: auto !important; }
+/* soft lens vignette (static layer, no per-frame cost) */
+#game::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1;
+  background: radial-gradient(120% 95% at 50% 42%, rgba(0,0,0,0) 62%, rgba(10,20,40,0.22) 100%); }
 #hud { position: fixed; inset: 0; pointer-events: none; font-size: var(--u); }
 #hud[hidden] { display: none; }
 #hud button { font-family: inherit; pointer-events: auto; cursor: pointer; border: 0; touch-action: none; color: inherit; }

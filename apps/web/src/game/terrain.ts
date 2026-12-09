@@ -81,6 +81,11 @@ export class Terrain {
     band(70, p.dirt);
     band(118, p.dirtDark);
     band(240, p.deep);
+    // the deep earth keeps darkening with depth instead of ending in one flat colour
+    const darker = (c: number, k: number) => { const r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255; return ((r * k) << 16) | ((gg * k) << 8) | (b * k); };
+    band(380, darker(p.deep, 0.86));
+    band(560, darker(p.deep, 0.72));
+    band(820, darker(p.deep, 0.58));
     // embedded stones and pebbles
     const rnd = mulberry32(this.world.seed ^ (index * 7919));
     for (let k = 0; k < 34; k++) {
@@ -136,7 +141,7 @@ export class Terrain {
       const sx = TERRAIN.flatStart + m * step;
       const sy = this.heightAt(sx);
       decor.push(this.scene.add.image(sx, sy + 8, 'sign').setOrigin(0.5, 1).setScale(0.7 / HQ).setDepth(1));
-      decor.push(this.scene.add.text(sx, sy - 58, `${m * 100} m`, { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontSize: '19px', color: '#4a3020', fontStyle: '600' }).setOrigin(0.5).setDepth(1));
+      decor.push(this.scene.add.text(sx, sy - 58, `${m * 100} m`, { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontSize: '19px', color: '#4a3020', fontStyle: '600' }).setResolution(2).setOrigin(0.5).setDepth(1));
     }
 
     this.chunks.set(index, { index, bodies, gfx: g, decor, sway });

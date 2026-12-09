@@ -172,13 +172,33 @@ export function buildTextures(scene: Phaser.Scene): void {
   g.generateTexture('star', (24) * HQ, (24) * HQ);
 
   // ---------- Coins ----------
+  // Canvas 2D so the faces get real gradients: a bevelled rim, a domed face, an embossed star and a specular glint.
+  const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
   const coin = (key: string, outer: number, inner: number, shine: number) => {
-    g.clear(); g.scaleCanvas(HQ, HQ);
-    g.fillStyle(outer, 1); g.fillCircle(32, 32, 30);
-    g.fillStyle(inner, 1); g.fillCircle(32, 32, 23);
-    g.lineStyle(4, outer, 1); g.strokeCircle(32, 32, 15);
-    g.fillStyle(shine, 0.9); g.fillEllipse(23, 20, 12, 7);
-    g.generateTexture(key, 64 * HQ, 64 * HQ);
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    const S = 64 * HQ, t = scene.textures.createCanvas(key, S, S)!, c = t.getContext();
+    c.scale(HQ, HQ);
+    const rim = c.createLinearGradient(6, 4, 58, 60);
+    rim.addColorStop(0, hex(shine)); rim.addColorStop(0.35, hex(inner)); rim.addColorStop(1, hex(outer));
+    c.fillStyle = rim; c.beginPath(); c.arc(32, 32, 30, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,0.28)'; c.stroke();
+    const face = c.createRadialGradient(25, 22, 2, 32, 32, 24);
+    face.addColorStop(0, hex(shine)); face.addColorStop(0.45, hex(inner)); face.addColorStop(1, hex(outer));
+    c.fillStyle = face; c.beginPath(); c.arc(32, 32, 23, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,0.18)'; c.stroke();
+    // embossed star: dark offset below, light face on top
+    const starPath = (ox: number, oy: number) => {
+      c.beginPath();
+      for (let i = 0; i < 10; i++) { const r = i % 2 ? 6 : 13, a = -Math.PI / 2 + (i * Math.PI) / 5; c.lineTo(32 + ox + Math.cos(a) * r, 33 + oy + Math.sin(a) * r); }
+      c.closePath();
+    };
+    c.fillStyle = 'rgba(0,0,0,0.22)'; starPath(0.8, 1.2); c.fill();
+    c.fillStyle = hex(outer); starPath(0, 0); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.35)'; starPath(-0.6, -0.8); c.globalCompositeOperation = 'source-atop'; c.fill(); c.globalCompositeOperation = 'source-over';
+    // glint
+    c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.ellipse(22, 17, 7, 3.6, -0.6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(44, 44, 1.6, 0, Math.PI * 2); c.fill();
+    t.refresh();
   };
   coin('coin-bronze', 0xa0582a, 0xd98a4b, 0xffd1a8);
   coin('coin-silver', 0x8e98a6, 0xd6dde6, 0xffffff);
@@ -263,16 +283,28 @@ export function buildTextures(scene: Phaser.Scene): void {
   g.fillStyle(0x6cc35b, 1); g.fillTriangle(5, 22, 11, 4, 13, 22);
   g.generateTexture('tuft', (28) * HQ, (22) * HQ);
   // bird (two frames: wings up / wings down)
-  g.clear(); g.lineStyle(3, 0x2b3440, 1);
-  g.beginPath(); g.moveTo(0, 2); g.lineTo(9, 9); g.lineTo(18, 2); g.strokePath(); g.generateTexture('bird-up', 18, 12);
-  g.clear(); g.lineStyle(3, 0x2b3440, 1);
-  g.beginPath(); g.moveTo(0, 8); g.lineTo(9, 4); g.lineTo(18, 8); g.strokePath(); g.generateTexture('bird-down', 18, 12);
-  // sun with soft glow
-  g.clear(); g.scaleCanvas(HQ, HQ);
-  for (let i = 8; i >= 1; i--) { g.fillStyle(0xfff4c2, 0.05 + (8 - i) * 0.012); g.fillCircle(128, 128, 40 + i * 11); }
-  g.fillStyle(0xfff1a8, 1); g.fillCircle(128, 128, 46);
-  g.fillStyle(0xffffff, 0.8); g.fillCircle(118, 118, 22);
-  g.generateTexture('sun', (256) * HQ, (256) * HQ);
+  // drawn at 2x (shown at half scale) with curved wings so they stay crisp on high-DPI screens
+  for (const [key, tip, mid] of [['bird-up', 3, 17], ['bird-down', 17, 8]] as const) {
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    const t = scene.textures.createCanvas(key, 36, 24)!, c = t.getContext();
+    c.strokeStyle = '#2b3440'; c.lineWidth = 4.5; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(3, tip); c.quadraticCurveTo(10, mid - 4, 18, mid); c.quadraticCurveTo(26, mid - 4, 33, tip); c.stroke();
+    t.refresh();
+  }
+  // sun with a smooth radial glow (Canvas 2D gradient, no banding rings)
+  if (scene.textures.exists('sun')) scene.textures.remove('sun');
+  {
+    const S = 256 * HQ, t = scene.textures.createCanvas('sun', S, S)!, c = t.getContext();
+    c.scale(HQ, HQ);
+    const glow = c.createRadialGradient(128, 128, 40, 128, 128, 128);
+    glow.addColorStop(0, 'rgba(255,246,200,0.75)'); glow.addColorStop(0.25, 'rgba(255,240,190,0.32)');
+    glow.addColorStop(0.6, 'rgba(255,236,180,0.1)'); glow.addColorStop(1, 'rgba(255,236,180,0)');
+    c.fillStyle = glow; c.fillRect(0, 0, 256, 256);
+    const disc = c.createRadialGradient(116, 116, 4, 128, 128, 46);
+    disc.addColorStop(0, '#ffffff'); disc.addColorStop(0.45, '#fffbe0'); disc.addColorStop(1, '#ffe98a');
+    c.fillStyle = disc; c.beginPath(); c.arc(128, 128, 46, 0, Math.PI * 2); c.fill();
+    t.refresh();
+  }
   // speed line
   g.clear(); g.fillStyle(0xffffff, 1); g.fillRoundedRect(0, 0, 90, 4, 2); g.generateTexture('speedline', 90, 4);
   // ring flash for gems
@@ -385,7 +417,9 @@ export function buildHillStrip(scene: Phaser.Scene, key: string, color: number, 
   }
   pts.push({ x: width, y: height });
   g.fillPoints(pts, true);
-  g.generateTexture(key, width * HQ, height * HQ);
+  // 4 transparent rows below the strip: the tile sprite only shows rows 0..height, and when the
+  // GPU's bilinear filter wraps the top edge it now picks up transparent texels, not a seam line
+  g.generateTexture(key, width * HQ, (height + 4) * HQ);
   g.destroy();
   // depth: sunlit crests, darker valleys, and soft horizontal light bands (Canvas 2D)
   const tex = scene.textures.get(key) as Phaser.Textures.CanvasTexture;
@@ -408,11 +442,23 @@ export function buildHillStrip(scene: Phaser.Scene, key: string, color: number, 
 
 export function buildCloud(scene: Phaser.Scene): void {
   // Drawn at 3x so clouds stay soft-edged when scaled up on large or high-DPI screens.
-  const k = 3;
-  const g = scene.make.graphics({ x: 0, y: 0 }, false);
-  g.fillStyle(0xffffff, 1);
-  g.fillCircle(50 * k, 50 * k, 30 * k); g.fillCircle(90 * k, 40 * k, 38 * k); g.fillCircle(130 * k, 52 * k, 28 * k);
-  g.fillRoundedRect(30 * k, 50 * k, 120 * k, 30 * k, 15 * k);
-  g.generateTexture('cloud', 180 * k, 90 * k);
-  g.destroy();
+  // Canvas 2D: puffy lobes, a sunlit top and a cool shaded underside.
+  const k = 3, W = 180 * k, H = 90 * k;
+  if (scene.textures.exists('cloud')) scene.textures.remove('cloud');
+  const t = scene.textures.createCanvas('cloud', W, H)!, c = t.getContext();
+  c.scale(k, k);
+  c.fillStyle = '#ffffff';
+  const blob = (x: number, y: number, r: number) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
+  blob(50, 52, 28); blob(88, 40, 36); blob(128, 50, 28); blob(68, 34, 22); blob(150, 62, 18); blob(28, 64, 16);
+  c.beginPath(); c.roundRect(24, 50, 136, 30, 15); c.fill();
+  c.globalCompositeOperation = 'source-atop';
+  const v = c.createLinearGradient(0, 6, 0, 82);
+  v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(0.55, 'rgba(255,255,255,0)');
+  v.addColorStop(0.8, 'rgba(176,196,222,0.35)'); v.addColorStop(1, 'rgba(140,165,200,0.55)');
+  c.fillStyle = v; c.fillRect(0, 0, 180, 90);
+  const hl = c.createRadialGradient(80, 22, 2, 80, 22, 50);
+  hl.addColorStop(0, 'rgba(255,252,240,0.9)'); hl.addColorStop(1, 'rgba(255,252,240,0)');
+  c.fillStyle = hl; c.fillRect(0, 0, 180, 90);
+  c.globalCompositeOperation = 'source-over';
+  t.refresh();
 }

@@ -19,6 +19,7 @@ import type { GameOverReason, WorldDef } from '@shared/types/game';
 export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean }
 
 export const QUALITY_NOW = QUALITY[loadSettings().quality];
+export const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const DPR = Math.min(window.devicePixelRatio || 1, QUALITY_NOW.dprCap);
 
 // ------------------------------------------------------------------ Boot
@@ -134,7 +135,7 @@ export class BackgroundScene extends Phaser.Scene {
       this.nextFlock = this.time.now + 14000 + Math.random() * 16000;
       const y0 = h * (0.12 + Math.random() * 0.2), n = 3 + Math.floor(Math.random() * 4);
       for (let i = 0; i < n; i++) {
-        this.birds.push({ img: this.add.image(0, 0, 'bird-up').setScale(s * 1.1), x: -40 * s - i * 26 * s, y: y0 + ((i % 2) * 2 - 1) * i * 8 * s, v: (60 + Math.random() * 10) * s, phase: Math.random() * 6 });
+        this.birds.push({ img: this.add.image(0, 0, 'bird-up').setScale(s * 0.55), x: -40 * s - i * 26 * s, y: y0 + ((i % 2) * 2 - 1) * i * 8 * s, v: (60 + Math.random() * 10) * s, phase: Math.random() * 6 });
       }
     }
     const dt = this.game.loop.delta / 1000;
@@ -453,7 +454,7 @@ export class GameScene extends Phaser.Scene {
       this.coins += bonus;
       bus.emit('toast', `Air time ${air.toFixed(1)}s  +${bonus}`, 'bonus');
     }
-    if (air > 0.9) this.cameras.main.shake(120, 0.004);
+    if (air > 0.9 && !REDUCED_MOTION) this.cameras.main.shake(120, 0.004);
   }
 
   private collect(kind: string, sprite: Phaser.GameObjects.Image): void {
@@ -535,7 +536,8 @@ export class GameScene extends Phaser.Scene {
   private updateCamera(dt: number): void {
     const cam = this.cameras.main;
     const { width: w, height: h } = this.scale;
-    const base = Phaser.Math.Clamp(Math.min(w / 1050, h / 620), 0.35 * DPR, 1.7 * DPR);
+    // tall portrait phones frame the vehicle a little closer so it doesn't read as a speck in a big sky
+    const base = Phaser.Math.Clamp(h > w * 1.2 ? Math.min(w / 875, h / 620) : Math.min(w / 1050, h / 620), 0.35 * DPR, 1.7 * DPR);
     const speedOut = Math.min(0.2, Math.abs(this.jeep.speed) / 22 * 0.2);
     const target = base * (1 - speedOut);
     this.zoomNow += (target - this.zoomNow) * Math.min(1, dt * 1.5);
@@ -553,7 +555,7 @@ export class GameScene extends Phaser.Scene {
     this.jeep.loosen();
     const hp = this.jeep.head.position;
     this.sparks.emitParticleAt(hp.x, hp.y, 26);
-    this.cameras.main.shake(260, 0.012);
+    if (!REDUCED_MOTION) this.cameras.main.shake(260, 0.012);
     audio.crash();
     audio.stopDrive();
     this.crashSmoke.start();
