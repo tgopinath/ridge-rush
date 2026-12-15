@@ -8,6 +8,7 @@ import { bus, hud } from './game/bus';
 import { audio } from './game/audio';
 import { mountHud } from './ui/hud';
 import { profile, initSession } from './game/profile';
+import { initBaniantree } from './game/baniantree';
 import { App, type Tab } from './shell/App';
 import { setArtScene } from './shell/store';
 import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
@@ -79,6 +80,7 @@ const actions = {
 
 mountHud(hudRoot, actions);
 void initSession();
+initBaniantree();
 const ui = hudRoot as HTMLElement & { togglePause(force?: boolean): void; restart(): void; closeAll(): void };
 hudRoot.hidden = true;
 bindKeyboard(() => { if (mode === 'race') ui.togglePause(); }, () => { if (mode === 'race') ui.restart(); });

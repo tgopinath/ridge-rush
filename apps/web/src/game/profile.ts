@@ -88,11 +88,18 @@ let session: Session = { mode: cloudConfigured ? 'connecting' : 'local', account
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
+let afterLocalCommit: (() => void) | null = null;
+/** Optional hook run after each local save (used by the Baniantree account sync). */
+export function setAfterLocalCommit(fn: (() => void) | null): void { afterLocalCommit = fn; }
+
 function commitLocal(next: Profile): void {
   local = next;
   try { localStorage.setItem(KEY, JSON.stringify(local)); } catch { /* ignore */ }
   if (session.mode !== 'cloud') { state = local; emit(); }
+  try { afterLocalCommit?.(); } catch { /* optional */ }
 }
+/** Merge outside progress (Baniantree account snapshot) into the local save. */
+export function mergeIntoLocal(fn: (p: Profile) => Profile): void { commitLocal(fn(local)); }
 const setSession = (s: Partial<Session>) => { session = { ...session, ...s }; emit(); };
 
 export const profile = {
