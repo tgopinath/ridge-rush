@@ -15,8 +15,9 @@ import { applyUpgrades, ZERO_LEVELS } from '@shared/configs/upgrades';
 import { defaultCustom } from './profile';
 import { FUEL, NITRO, PX_PER_METRE, PHYSICS_STEP_MS, MAX_STEPS_PER_FRAME, PICKUP_RADIUS, TERRAIN, FLIP_COIN_BONUS } from '@shared/constants/game';
 import type { GameOverReason, WorldDef } from '@shared/types/game';
+import { eventStore, eventWorld, recordEvent, RULES, type EventRun } from './events';
 
-export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean }
+export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean; event?: EventRun }
 
 export const QUALITY_NOW = QUALITY[loadSettings().quality];
 export const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -201,6 +202,7 @@ export class GameScene extends Phaser.Scene {
   private lastMilestone = 0;
   private refueling = false;
   private smokeTimer = 0;
+  private fuelMult = 1;
 
   constructor() { super('game'); }
 
@@ -209,7 +211,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.world = WORLD_BY_ID[this.cfg.worldId] ?? GREEN_HILLS;
+    const ev = this.cfg.event;
+    this.world = ev ? eventWorld(ev) : WORLD_BY_ID[this.cfg.worldId] ?? GREEN_HILLS;
     (this.scene.get('bg') as BackgroundScene).setWorld(this.world);
     const def = VEHICLE_BY_ID[this.cfg.vehicleId] ?? VEHICLES[0];
     const stats = applyUpgrades(def, upgradesOf(def.id));
@@ -219,7 +222,9 @@ export class GameScene extends Phaser.Scene {
       skids: [], skidLevel: 0, wasBoosting: false, jumped: false, lastScrape: 0, lastMilestone: 0, refueling: false,
       q: QUALITY[loadSettings().quality],
     });
-    this.best = profile.get().best[this.world.id] ?? 0;
+    this.fuelMult = ev ? RULES[ev.rule].fuel : 1;
+    this.fuel = stats.fuelCapacity * this.fuelMult;
+    this.best = ev ? eventStore.get().best[ev.id] ?? 0 : profile.get().best[this.world.id] ?? 0;
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     this.matter.world.setGravity(0, this.world.gravity);
     if (new URLSearchParams(location.search).has('debug')) this.matter.world.createDebugGraphic();
@@ -258,8 +263,8 @@ export class GameScene extends Phaser.Scene {
     this.events.once('shutdown', () => bus.off('refuel', onRefuel));
     this.events.once('shutdown', () => { this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll(); });
     this.dust.setParticleTint(this.world.palette.dust);
-    if (!this.cfg.lineup) beginRun(def.id, this.world.id);
-    bus.emit('toast', 'Hold the gas to climb!', 'good');
+    if (!this.cfg.lineup && !ev) beginRun(def.id, this.world.id);
+    bus.emit('toast', ev ? `${ev.title}${ev.goals.length ? ` · reach ${ev.goals[0].toLocaleString()} m` : ''}` : 'Hold the gas to climb!', 'good');
     audio.playMusic('drive');
   }
 
@@ -366,7 +371,7 @@ export class GameScene extends Phaser.Scene {
     const throttle = controls.gas ? 1 : 0;
     const burn = (FUEL.idleBurnPerSec + FUEL.throttleBurnPerSec * throttle + (j.boosting ? 2 : 0)) * j.stats.thirst * dt * (100 / j.stats.fuelCapacity);
     this.fuel = Math.max(0, this.fuel - burn * (j.stats.fuelCapacity / 100));
-    const frac = this.fuel / j.stats.fuelCapacity;
+    const frac = this.fuel / (j.stats.fuelCapacity * this.fuelMult);
     if (frac < FUEL.lowFuelThreshold && !this.warnedLowFuel && this.fuel > 0) { this.warnedLowFuel = true; bus.emit('toast', 'Low fuel!', 'warn'); audio.lowFuel(); }
 
     // nitro
@@ -437,7 +442,7 @@ export class GameScene extends Phaser.Scene {
     this.refueling = false;
     if (!this.scene.isActive() || this.over) return;
     if (r.ok) {
-      this.fuel = this.jeep.stats.fuelCapacity; this.warnedLowFuel = false; this.stallTimer = 0; this.emptyTimer = 0;
+      this.fuel = this.jeep.stats.fuelCapacity * this.fuelMult; this.warnedLowFuel = false; this.stallTimer = 0; this.emptyTimer = 0;
       audio.fuel();
       bus.emit('toast', `Tank filled  ·  −${price.toLocaleString()} coins`, 'good');
     } else bus.emit('toast', r.reason, 'warn');
@@ -462,7 +467,7 @@ export class GameScene extends Phaser.Scene {
     let label = '';
     let color = '#ffffff';
     if (kind === 'fuel') {
-      this.fuel = this.jeep.stats.fuelCapacity; this.warnedLowFuel = false;
+      this.fuel = this.jeep.stats.fuelCapacity * this.fuelMult; this.warnedLowFuel = false;
       label = 'FUEL FULL'; color = '#ff6b5e';
       audio.fuel();
       this.sparkle.setParticleTint(0xff8a70);
@@ -568,11 +573,14 @@ export class GameScene extends Phaser.Scene {
     this.over = true;
     const distance = Math.floor(this.maxX / PX_PER_METRE);
     const summary = { worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: Math.round(this.totalAir * 10) / 10 };
-    const prevBest = profile.get().best[this.world.id] ?? 0;
+    const ev = this.cfg.event;
+    const prevBest = ev ? eventStore.get().best[ev.id] ?? 0 : profile.get().best[this.world.id] ?? 0;
     const best = Math.max(prevBest, distance), newRecord = distance > prevBest;
     this.best = best;
-    // bank in the background (server-validated when signed in); the HUD updates when it answers
-    void bankRun(summary).then((res) => bus.emit('banked', res));
+    // event runs keep their own bests and bank nothing; normal runs bank in the background
+    // (server-validated when signed in) and the HUD updates when it answers
+    if (ev) { const res = recordEvent(ev, distance); setTimeout(() => bus.emit('event-result', ev, res), 0); }
+    else void bankRun(summary).then((res) => bus.emit('banked', res));
     audio.stopDrive();
     audio.jingle(newRecord ? 'record' : 'over');
     audio.playMusic('menu');
@@ -583,11 +591,11 @@ export class GameScene extends Phaser.Scene {
   private publishHud(): void {
     const j = this.jeep;
     const cap = j.stats.fuelCapacity;
-    hud.fuel = this.fuel / cap;
+    hud.fuel = this.fuel / (cap * this.fuelMult);
     hud.lowFuel = hud.fuel < FUEL.lowFuelThreshold;
     hud.refuelPrice = nextRefuelPrice();
     hud.canRefuel = profile.get().coins >= hud.refuelPrice && !this.refueling;
-    hud.showRefuel = hud.fuel < 0.4 && !this.over && !this.crashed && !this.cfg.lineup;
+    hud.showRefuel = hud.fuel < 0.4 && !this.over && !this.crashed && !this.cfg.lineup && !this.cfg.event;
     hud.coins = this.coins;
     hud.gems = this.gems;
     hud.distance = Math.floor(this.maxX / PX_PER_METRE);

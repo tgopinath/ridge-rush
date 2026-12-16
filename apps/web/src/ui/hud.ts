@@ -1,4 +1,6 @@
 import { hud, bus } from '../game/bus';
+import type { EventResult, EventRun } from '../game/events';
+import { onEventResult } from '../game/baniantree';
 import { controls, releaseAll } from '../game/input';
 import type { RunResult } from '@shared/types/game';
 import { audio } from '../game/audio';
@@ -219,6 +221,19 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     $('#o-record', root).hidden = !r.newRecord;
     ovOver.hidden = false;
     $<HTMLButtonElement>('[data-act="restart"]', ovOver).focus();
+  });
+
+  bus.on('event-result', (ev: EventRun, r: EventResult) => {
+    const el = $('#o-banked', root);
+    el.className = 'banked';
+    const goal = ev.goals.length
+      ? ev.kind === 'weekly'
+        ? ` · ${['No medal yet', 'Bronze', 'Silver', 'Gold'][r.reached]}${r.reached < 3 ? ` (next: ${ev.goals[r.reached].toLocaleString()} m)` : ''}`
+        : r.reached ? ' · Challenge complete!' : ` · Goal ${ev.goals[0].toLocaleString()} m`
+      : '';
+    el.textContent = `${ev.title}: best ${r.best.toLocaleString()} m${goal}. Event runs don’t earn coins.`;
+    if (r.firstClear) bus.emit('toast', ev.kind === 'daily' ? `Daily challenge done! Streak: ${r.streak} day${r.streak === 1 ? '' : 's'}` : `${ev.title}: ${['', 'Bronze', 'Silver', 'Gold'][r.reached]} medal!`, 'bonus');
+    onEventResult(ev, r);
   });
 
   bus.on('banked', (b: BankResult) => {

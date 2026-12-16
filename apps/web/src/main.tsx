@@ -12,6 +12,7 @@ import { initBaniantree } from './game/baniantree';
 import { App, type Tab } from './shell/App';
 import { setArtScene } from './shell/store';
 import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
+import type { EventRun } from './game/events';
 
 // Guard against a 0x0 viewport (hidden tab/iframe at load), which breaks WebGL framebuffers.
 const size = () => ({ w: Math.max(320, Math.round(window.innerWidth * DPR)), h: Math.max(200, Math.round(window.innerHeight * DPR)) });
@@ -50,13 +51,13 @@ let paused = false;
 let shellKey = 0;
 const bg = () => game.scene.getScene('bg') as BackgroundScene;
 
-function startRace(): void {
+function startRace(event?: EventRun): void {
   const p = profile.get();
   mode = 'race'; paused = false;
   shellRoot.hidden = true; hudRoot.hidden = false;
   ui.closeAll();
   game.scene.resume('bg');
-  game.scene.start('game', { vehicleId: p.selectedVehicle, worldId: p.selectedWorld });
+  game.scene.start('game', { vehicleId: p.selectedVehicle, worldId: event?.worldId ?? p.selectedWorld, event });
   audio.playMusic('drive');
 }
 

@@ -252,3 +252,15 @@
   .level-chip { font-size: 0; gap: 0; padding: 0 6px; }
   .level-chip .level-badge { font-size: 0.85rem; }
 }
+
+/* events: daily challenge, weekly event, track builder */
+.event-card { display: flex; align-items: center; gap: 12px; }
+.event-card .world-art { width: 96px; height: 54px; border-radius: 10px; flex: none; }
+.event-card .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.event-card .btn { flex: none; }
+.grow { flex: 1; min-width: 0; }
+.sheet .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; font-weight: 600; font-size: 0.9rem; }
+.sheet .field.slider { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.sheet .field.slider input { width: 100%; accent-color: var(--accent); }
+.sheet .field select, .sheet .row input { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--text); padding: 0 10px; font: inherit; }
+.sheet .row { display: flex; gap: 8px; align-items: center; margin: 0 0 10px; }

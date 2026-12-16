@@ -6,6 +6,7 @@
    touches the local (device) save, never the Firebase account. */
 import { VEHICLES, VEHICLE_BY_ID } from '@shared/configs/vehicles';
 import { WORLD_BY_ID } from '@shared/configs/worlds';
+import type { EventResult, EventRun } from './events';
 import { profile, localSave, mergeIntoLocal, setAfterLocalCommit, type Profile } from './profile';
 
 interface BtSdk {
@@ -40,6 +41,16 @@ const TROPHIES: { id: string; title: string; emoji: string; has: (p: Profile) =>
   { id: 'world-snow', title: 'Snow Mountains unlocked', emoji: '❄️', has: (p) => p.ownedWorlds.includes('snow') },
   { id: 'world-moon', title: 'Moon Mission unlocked', emoji: '🌙', has: (p) => p.ownedWorlds.includes('moon') },
 ];
+
+/** Trophies for the daily challenge, streaks and weekly medals. */
+export function onEventResult(ev: EventRun, r: EventResult): void {
+  if (ev.kind === 'daily' && r.reached) award('daily-first', 'Daily challenger', '📅');
+  if (ev.kind === 'daily' && r.streak >= 3) award('daily-streak-3', 'Three-day streak', '🔥');
+  if (ev.kind === 'daily' && r.streak >= 7) award('daily-streak-7', 'Week-long streak', '🗓️');
+  if (ev.kind === 'weekly' && r.reached >= 1) award('weekly-bronze', 'Weekly event medal', '🥉');
+  if (ev.kind === 'weekly' && r.reached >= 3) award('weekly-gold', 'Weekly event gold', '🥇');
+  if (ev.kind === 'track' && r.best >= 500) award('track-500', 'Custom track 500 m', '🛠️');
+}
 
 function check(): void {
   try {

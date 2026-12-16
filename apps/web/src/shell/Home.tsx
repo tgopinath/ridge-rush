@@ -8,8 +8,10 @@ import { customOf, rename } from '../game/profile';
 import { WorldArt } from './Worlds';
 import { Coin, Pen } from './icons';
 import type { Tab } from './App';
+import { Events } from './Events';
+import type { EventRun } from '../game/events';
 
-export function Home({ onPlay, go, openAccount }: { onPlay: () => void; go: (t: Tab) => void; openAccount: () => void }) {
+export function Home({ onPlay, go, openAccount, notify }: { onPlay: (ev?: EventRun) => void; go: (t: Tab) => void; openAccount: () => void; notify: (m: string) => void }) {
   const p = useProfile();
   const s = useSession();
   const lv = levelFromXp(p.xp);
@@ -44,7 +46,7 @@ export function Home({ onPlay, go, openAccount }: { onPlay: () => void; go: (t: 
           <VehicleView v={v} c={customOf(v.id)} width={Math.min(300, Math.max(170, vh * 0.42))} />
           <div className="featured-name">{v.name}</div>
         </div>
-        <button className="btn play" onClick={onPlay}>PLAY</button>
+        <button className="btn play" onClick={() => onPlay()}>PLAY</button>
       </section>
       <section className="pcard world-mini" onClick={() => go('worlds')} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && go('worlds')} aria-label={`World: ${w.name}. Change world`}>
         <WorldArt w={w} />
@@ -54,6 +56,7 @@ export function Home({ onPlay, go, openAccount }: { onPlay: () => void; go: (t: 
           <span className="muted">Best {fmt(p.best[w.id] ?? 0)} m · {w.physicsNote}</span>
         </div>
       </section>
+      <Events onPlay={(ev) => onPlay(ev)} notify={notify} />
       {next && (
         <section className="pcard next-unlock" onClick={() => go('garage')} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && go('garage')} aria-label={`Next vehicle: ${next.name}`}>
           <VehicleView v={next} c={customOf(next.id)} width={120} animate={false} />

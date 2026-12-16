@@ -10,6 +10,14 @@ A 2D physics hill-climb driving game for web (and later Android). Drive an off-r
 
 Phases 1–4 are playable in the browser: physics driving, pickups and HUD, original art, an animated driver, sound and music, plus a garage with 15 vehicles, upgrades, customisation and 4 worlds, and accounts with server-checked cloud saves, XP, daily rewards and missions (Firebase, tested on the emulators). See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exactly what works and what doesn't exist yet.
 
+## Events and custom tracks
+
+- **Daily challenge**: one course a day for everyone (world, seed, rule and goal worked out from the date, offline), with a streak.
+- **Weekly event**: a themed course for the week (Ramp Week, Moon Hop, Bumpy Roads, Fuel Crisis, Mountain Pass) with bronze, silver and gold distances.
+- **Track builder**: pick a world and set rolling, hills, bumps, climbs, jumps and craters; share it as a short code or `?track=` link.
+- Event runs keep their own bests (on this device) and don't bank coins, XP or world bests, so custom tracks can't be farmed. Inside games.baniantreee.com they award trophies.
+- Not built: online PvP, global leaderboards, racing teams. They need a server with anti-cheat that doesn't exist yet.
+
 ## Run it
 
 ```bash

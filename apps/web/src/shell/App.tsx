@@ -8,10 +8,11 @@ import { Account } from './Account';
 import { dailyStatus, dayKey, levelFromXp } from '@shared/configs/progression';
 import { Coin, Gem, HomeIcon, GarageIcon, WorldIcon, MissionIcon } from './icons';
 import { audio } from '../game/audio';
+import type { EventRun } from '../game/events';
 
 export type Tab = 'home' | 'garage' | 'worlds' | 'missions';
 
-export function App({ onPlay, initialTab = 'home' }: { onPlay: () => void; initialTab?: Tab }) {
+export function App({ onPlay, initialTab = 'home' }: { onPlay: (event?: EventRun) => void; initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const p = useProfile();
   const [toast, setToast] = useState<string | null>(null);
@@ -44,10 +45,10 @@ export function App({ onPlay, initialTab = 'home' }: { onPlay: () => void; initi
           </div>
         </header>
         <div className="screen" key={tab}>
-          {tab === 'home' && <Home onPlay={onPlay} go={go} openAccount={() => setAccount(true)} />}
+          {tab === 'home' && <Home onPlay={onPlay} go={go} openAccount={() => setAccount(true)} notify={notify} />}
           {tab === 'missions' && <Missions notify={notify} />}
           {tab === 'garage' && <Garage notify={notify} />}
-          {tab === 'worlds' && <Worlds onPlay={onPlay} notify={notify} />}
+          {tab === 'worlds' && <Worlds onPlay={() => onPlay()} notify={notify} />}
         </div>
       </main>
       {account && <Account onClose={() => setAccount(false)} notify={notify} />}
