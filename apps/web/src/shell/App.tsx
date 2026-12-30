@@ -5,12 +5,13 @@ import { Garage } from './Garage';
 import { Worlds } from './Worlds';
 import { Missions } from './Missions';
 import { Account } from './Account';
+import { Ranks } from './Ranks';
 import { dailyStatus, dayKey, levelFromXp } from '@shared/configs/progression';
-import { Coin, Gem, HomeIcon, GarageIcon, WorldIcon, MissionIcon } from './icons';
+import { Coin, Gem, HomeIcon, GarageIcon, WorldIcon, MissionIcon, RanksIcon } from './icons';
 import { audio } from '../game/audio';
 import type { EventRun } from '../game/events';
 
-export type Tab = 'home' | 'garage' | 'worlds' | 'missions';
+export type Tab = 'home' | 'garage' | 'worlds' | 'missions' | 'ranks';
 
 export function App({ onPlay, initialTab = 'home' }: { onPlay: (event?: EventRun) => void; initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -28,7 +29,7 @@ export function App({ onPlay, initialTab = 'home' }: { onPlay: (event?: EventRun
     <div className="shell">
       <nav className="rail" aria-label="Main">
         <div className="brand">Hill<br />Ride</div>
-        {([['home', 'Home', HomeIcon], ['garage', 'Garage', GarageIcon], ['worlds', 'Worlds', WorldIcon], ['missions', 'Missions', MissionIcon]] as const).map(([id, label, Icon]) => (
+        {([['home', 'Home', HomeIcon], ['garage', 'Garage', GarageIcon], ['worlds', 'Worlds', WorldIcon], ['missions', 'Missions', MissionIcon], ['ranks', 'Ranks', RanksIcon]] as const).map(([id, label, Icon]) => (
           <button key={id} className={`navbtn ${tab === id ? 'on' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}
             aria-label={id === 'missions' && pending ? 'Missions, rewards waiting' : label}>
             <Icon /><span>{label}</span>{id === 'missions' && pending && <i className="dot" aria-hidden />}
@@ -37,7 +38,7 @@ export function App({ onPlay, initialTab = 'home' }: { onPlay: (event?: EventRun
       </nav>
       <main className="content">
         <header className="topbar">
-          <h1 className="screen-title">{tab === 'home' ? `Hi, ${p.name}` : tab === 'garage' ? 'Garage' : tab === 'worlds' ? 'Worlds' : 'Missions'}</h1>
+          <h1 className="screen-title">{tab === 'home' ? `Hi, ${p.name}` : tab === 'garage' ? 'Garage' : tab === 'worlds' ? 'Worlds' : tab === 'ranks' ? 'Ranks' : 'Missions'}</h1>
           <div className="wallet">
             <button className="chip level-chip" onClick={() => setAccount(true)} aria-label={`Level ${lv}. Open account`}><span className="level-badge">{lv}</span>Account</button>
             <span className="chip" aria-label={`${p.coins} coins`}><Coin />{fmt(p.coins)}</span>
@@ -49,6 +50,7 @@ export function App({ onPlay, initialTab = 'home' }: { onPlay: (event?: EventRun
           {tab === 'missions' && <Missions notify={notify} />}
           {tab === 'garage' && <Garage notify={notify} />}
           {tab === 'worlds' && <Worlds onPlay={() => onPlay()} notify={notify} />}
+          {tab === 'ranks' && <Ranks />}
         </div>
       </main>
       {account && <Account onClose={() => setAccount(false)} notify={notify} />}

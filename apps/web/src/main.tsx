@@ -9,6 +9,8 @@ import { audio } from './game/audio';
 import { mountHud } from './ui/hud';
 import { profile, initSession } from './game/profile';
 import { initBaniantree } from './game/baniantree';
+import { backfill, sdkReady } from './game/leaderboard';
+import { dailyChallenge, weeklyEvent, eventStore } from './game/events';
 import { App, type Tab } from './shell/App';
 import { setArtScene } from './shell/store';
 import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
@@ -85,6 +87,11 @@ const actions = {
 mountHud(hudRoot, actions);
 void initSession();
 initBaniantree();
+// global leaderboards: once per visit, post bests made before the boards existed (and today's event bests)
+void sdkReady().then(() => {
+  const daily = dailyChallenge(), weekly = weeklyEvent(), best = eventStore.get().best;
+  backfill(profile.get().best, { daily: { ev: daily, best: best[daily.id] ?? 0 }, weekly: { ev: weekly, best: best[weekly.id] ?? 0 } });
+});
 const ui = hudRoot as HTMLElement & { togglePause(force?: boolean): void; restart(): void; closeAll(): void };
 hudRoot.hidden = true;
 bindKeyboard(() => { if (mode === 'race') ui.togglePause(); }, () => { if (mode === 'race') ui.restart(); });

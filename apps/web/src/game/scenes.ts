@@ -16,6 +16,7 @@ import { defaultCustom } from './profile';
 import { FUEL, NITRO, PX_PER_METRE, PHYSICS_STEP_MS, MAX_STEPS_PER_FRAME, PICKUP_RADIUS, TERRAIN, FLIP_COIN_BONUS } from '@shared/constants/game';
 import type { GameOverReason, WorldDef } from '@shared/types/game';
 import { eventStore, eventWorld, recordEvent, RULES, type EventRun, type EventResult } from './events';
+import { runEnded } from './leaderboard';
 
 export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean; event?: EventRun }
 
@@ -651,6 +652,8 @@ export class GameScene extends Phaser.Scene {
       setTimeout(() => bus.emit('event-result', ev, res), 0);
     }
     else void bankRun(summary).then((res) => bus.emit('banked', res));
+    // global leaderboards: world runs, the daily challenge and the weekly event (never custom tracks or test drives)
+    runEnded({ worldId: this.world.id, event: ev, lineup: this.cfg.lineup }, distance);
     audio.stopDrive();
     audio.jingle(newRecord || reason === 'finished' ? 'record' : 'over');
     audio.playMusic('menu');

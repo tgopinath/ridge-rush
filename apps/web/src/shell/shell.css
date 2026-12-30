@@ -355,3 +355,26 @@
   .ed-zoom { top: 36px; gap: 4px; }
   .ed-zoom .ed-icon { width: 40px; height: 40px; }
 }
+
+/* global ranks (shared Baniantree leaderboards) */
+.ranks { display: grid; gap: 10px; max-width: 640px; }
+.lb-head b { font: 600 1.05rem var(--font); }
+.lb-head p { margin: 4px 0 0; }
+.lb-head a { color: var(--accent); font-weight: 600; }
+.lb-boards { gap: 6px; }
+.lb-boards .chip { font: 600 0.9rem var(--font); min-height: 40px; cursor: pointer; }
+.lb-boards .chip.on { background: rgba(255, 178, 26, 0.18); border-color: rgba(255, 178, 26, 0.6); color: var(--accent); }
+.lb-sub { margin: 0; }
+.lb-list { display: grid; gap: 6px; }
+.lb-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border-radius: 12px; background: var(--glass); border: 1px solid var(--line); }
+.lb-row.mine { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.lb-pos { width: 26px; flex: none; text-align: center; font: 700 1.05rem var(--font-num); color: var(--muted); }
+.lb-row.top1 .lb-pos { color: #facc15; } .lb-row.top2 .lb-pos { color: #cbd5e1; } .lb-row.top3 .lb-pos { color: #f59e0b; }
+.lb-av { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; object-fit: cover; font-weight: 700; background: rgba(255, 255, 255, 0.14); }
+.lb-row.mine .lb-av { background: var(--accent); color: var(--accent-ink); }
+.lb-n { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-v { font: 700 1.1rem var(--font-num); font-variant-numeric: tabular-nums; text-align: right; }
+.lb-v small { margin-left: 3px; font-size: 0.75em; color: var(--muted); }
+.lb-empty, .lb-gap { text-align: center; margin: 10px 0; }
+.lb-off { display: grid; gap: 6px; justify-items: center; text-align: center; }
+.lb-off p { margin: 0; }
