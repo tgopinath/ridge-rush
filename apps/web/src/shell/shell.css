@@ -243,7 +243,8 @@
   .shell { grid-template-columns: 1fr; grid-template-rows: 1fr auto; background: linear-gradient(180deg, rgba(8,10,14,0.35), rgba(8,10,14,0.15) 40%, rgba(8,10,14,0.45)); }
   .rail { order: 2; flex-direction: row; justify-content: space-around; border-right: 0; border-top: 1px solid var(--line); padding: 6px calc(var(--sa-r) + 8px) calc(var(--sa-b) + 6px) calc(var(--sa-l) + 8px); }
   .brand { display: none; }
-  .navbtn { flex: 1; }
+  .rail { gap: 2px; }
+  .navbtn { flex: 1; min-width: 0; padding: 7px 2px; letter-spacing: 0.02em; }
   .navbtn.on::before { left: 30%; right: 30%; top: -7px; bottom: auto; width: auto; height: 3px; }
   .content { padding: calc(var(--sa-t) + 12px) 12px 0; }
   .home, .garage-main, .missions { grid-template-columns: minmax(0, 1fr); }
@@ -357,7 +358,7 @@
 }
 
 /* global ranks (shared Baniantree leaderboards) */
-.ranks { display: grid; gap: 10px; max-width: 640px; }
+.ranks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 640px; }
 .lb-head b { font: 600 1.05rem var(--font); }
 .lb-head p { margin: 4px 0 0; }
 .lb-head a { color: var(--accent); font-weight: 600; }
