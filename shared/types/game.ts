@@ -83,10 +83,12 @@ export interface WorldDef {
   snowfall: boolean;
   physicsNote: string;
   coinMultiplier: number;
+  /** Hand-drawn ground (custom tracks): y in px for world x in px. Replaces the generated recipe. */
+  ground?: (x: number) => number;
 }
 
 export type CoinKind = 'bronze' | 'silver' | 'gold';
-export type GameOverReason = 'driver-down' | 'out-of-fuel';
+export type GameOverReason = 'driver-down' | 'out-of-fuel' | 'finished';
 
 /** Live values the HUD reads every frame. */
 export interface HudState {
@@ -107,6 +109,8 @@ export interface RunResult {
   airTime: number;
   best: number;
   newRecord: boolean;
+  /** seconds to the finish flag (custom tracks) */
+  time?: number;
 }
 
 export interface Customization {

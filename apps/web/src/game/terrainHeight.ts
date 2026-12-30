@@ -7,7 +7,8 @@ import type { WorldDef } from '@shared/types/game';
  * Deterministic, so chunks can be built in any order and still meet at their seams.
  * Difficulty grows with distance: taller hills, sharper bumps, more ramps.
  */
-export function groundY(x: number, world: Pick<WorldDef, 'seed' | 'shape'>): number {
+export function groundY(x: number, world: Pick<WorldDef, 'seed' | 'shape' | 'ground'>): number {
+  if (world.ground) return world.ground(x);
   const { seed, shape } = world;
   const start = TERRAIN.flatStart;
   if (x <= start) return TERRAIN.baseY;

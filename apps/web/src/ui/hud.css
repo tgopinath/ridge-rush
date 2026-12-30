@@ -264,3 +264,7 @@ html, body {
 .refuel-btn:active { transform: scale(0.97); }
 .refuel-btn.cant { background: rgba(255, 255, 255, 0.08); color: var(--faint) !important; box-shadow: none; }
 .refuel-btn.urgent:not(.cant) { animation: pulse 0.7s ease-in-out infinite; }
+
+/* track editor test drive: a quick way back to the editor */
+.edit-btn { margin-left: auto; color: var(--accent); }
+#hud .icon-btn[hidden], #hud .btn[hidden] { display: none; }

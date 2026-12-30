@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { buildTextures, buildHillStrip, buildCloud, HQ } from './textures';
+import { buildTextures, buildHillStrip, buildCloud, HQ, TEX_SCALE } from './textures';
 import { Terrain } from './terrain';
 import { Pickups } from './pickups';
 import { Vehicle } from './vehicle';
@@ -15,10 +15,11 @@ import { applyUpgrades, ZERO_LEVELS } from '@shared/configs/upgrades';
 import { defaultCustom } from './profile';
 import { FUEL, NITRO, PX_PER_METRE, PHYSICS_STEP_MS, MAX_STEPS_PER_FRAME, PICKUP_RADIUS, TERRAIN, FLIP_COIN_BONUS } from '@shared/constants/game';
 import type { GameOverReason, WorldDef } from '@shared/types/game';
-import { eventStore, eventWorld, recordEvent, RULES, type EventRun } from './events';
+import { eventStore, eventWorld, recordEvent, RULES, type EventRun, type EventResult } from './events';
 
 export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean; event?: EventRun }
 
+const TEX_SCALE_MARK = TEX_SCALE * 1.6;
 export const QUALITY_NOW = QUALITY[loadSettings().quality];
 export const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const DPR = Math.min(window.devicePixelRatio || 1, QUALITY_NOW.dprCap);
@@ -203,6 +204,14 @@ export class GameScene extends Phaser.Scene {
   private refueling = false;
   private smokeTimer = 0;
   private fuelMult = 1;
+  // custom tracks: checkpoints (px, in order), finish line (px), last checkpoint passed, run clock
+  private checkpoints: number[] = [];
+  private nextCheckpoint = 0;
+  private respawnX: number | null = null;
+  private finishX: number | null = null;
+  private runTime = 0;
+  private stats!: ReturnType<typeof applyUpgrades>;
+  private markers: Phaser.GameObjects.GameObject[] = [];
 
   constructor() { super('game'); }
 
@@ -216,6 +225,7 @@ export class GameScene extends Phaser.Scene {
     (this.scene.get('bg') as BackgroundScene).setWorld(this.world);
     const def = VEHICLE_BY_ID[this.cfg.vehicleId] ?? VEHICLES[0];
     const stats = applyUpgrades(def, upgradesOf(def.id));
+    this.stats = stats;
     Object.assign(this, { upsideDown: 0, lineup: [],
       fuel: stats.fuelCapacity, nitro: NITRO.startAmount, coins: 0, gems: 0, maxX: 0, flips: 0, airTime: 0, totalAir: 0,
       airSpin: 0, stallTimer: 0, emptyTimer: 0, over: false, crashed: false, warnedLowFuel: false, acc: 0,
@@ -230,7 +240,13 @@ export class GameScene extends Phaser.Scene {
     if (new URLSearchParams(location.search).has('debug')) this.matter.world.createDebugGraphic();
 
     this.terrain = new Terrain(this, this.world, !!this.cfg.lineup);
-    this.pickups = new Pickups(this, this.terrain, this.world.seed);
+    const custom = ev?.custom;
+    const mPx = (m: number) => TERRAIN.flatStart + m * PX_PER_METRE;
+    this.checkpoints = custom ? custom.items.filter((i) => i.kind === 'checkpoint').map((i) => mPx(i.x)).sort((a, b) => a - b) : [];
+    const fin = custom?.items.find((i) => i.kind === 'finish');
+    this.finishX = fin ? mPx(fin.x) : null;
+    this.nextCheckpoint = 0; this.respawnX = null; this.runTime = 0;
+    this.pickups = new Pickups(this, this.terrain, this.world.seed, custom?.items);
     if (!this.cfg.lineup) this.terrain.onChunkBuilt = (i, a, b) => this.pickups.spawnChunk(i, a, b);
     this.terrain.onChunkRemoved = (i) => this.pickups.removeChunk(i);
     this.terrain.update(-1500, 2500);
@@ -258,14 +274,49 @@ export class GameScene extends Phaser.Scene {
 
     this.createParticles();
     this.listenCollisions();
+    this.drawMarkers();
+    bus.emit('run-start', { test: !!ev?.test, custom: !!custom });
     const onRefuel = () => this.refuel();
     bus.on('refuel', onRefuel);
     this.events.once('shutdown', () => bus.off('refuel', onRefuel));
-    this.events.once('shutdown', () => { this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll(); });
+    this.events.once('shutdown', () => { this.markers.forEach((m) => m.destroy()); this.markers = []; this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll(); });
     this.dust.setParticleTint(this.world.palette.dust);
     if (!this.cfg.lineup && !ev) beginRun(def.id, this.world.id);
-    bus.emit('toast', ev ? `${ev.title}${ev.goals.length ? ` · reach ${ev.goals[0].toLocaleString()} m` : ''}` : 'Hold the gas to climb!', 'good');
+    bus.emit('toast', ev ? `${ev.title}${ev.goals.length ? ` · reach ${ev.goals[0].toLocaleString()} m` : this.finishX ? ' · reach the finish' : ''}` : 'Hold the gas to climb!', 'good');
     audio.playMusic('drive');
+  }
+
+  /** Checkpoint flags and the finish gate of a custom track (static, so drawn once). */
+  private drawMarkers(): void {
+    const font = { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontStyle: '600', stroke: '#0e121a', strokeThickness: 4 };
+    for (const x of this.checkpoints) {
+      const y = this.terrain.heightAt(x);
+      this.markers.push(this.add.image(x, y + 8, 'flag').setOrigin(0.5, 1).setScale(TEX_SCALE_MARK).setDepth(1.5).setTint(0x7fd8ff));
+      this.markers.push(this.add.text(x, y - 150, 'CHECKPOINT', { ...font, fontSize: '22px', color: '#bfe9ff' }).setResolution(2).setOrigin(0.5).setDepth(1.5));
+    }
+    if (this.finishX !== null) {
+      const x = this.finishX, y = this.terrain.heightAt(x), g = this.add.graphics().setDepth(1.5);
+      const top = y - 230, w = 150, sq = 15;
+      g.fillStyle(0x2a2f38, 1); g.fillRect(x - w / 2 - 6, top, 8, y - top + 10); g.fillRect(x + w / 2 - 2, top, 8, y - top + 10);
+      for (let r = 0; r < 3; r++) for (let c = 0; c < w / sq; c++) { g.fillStyle((r + c) % 2 ? 0x111111 : 0xffffff, 1); g.fillRect(x - w / 2 + 2 + c * sq, top + r * sq, sq, sq); }
+      this.markers.push(g, this.add.text(x, top - 22, 'FINISH', { ...font, fontSize: '28px', color: '#ffffff' }).setResolution(2).setOrigin(0.5).setDepth(1.5));
+    }
+  }
+
+  /** Driver down after a checkpoint: a fresh vehicle at the last checkpoint with a full tank. */
+  private respawn(): void {
+    if (this.over || this.respawnX === null) return;
+    const def = VEHICLE_BY_ID[this.cfg.vehicleId] ?? VEHICLES[0], st = this.stats;
+    this.jeep.destroy();
+    const x = this.respawnX, lift = st.hover ? 60 : st.suspensionLength + Math.max(...st.wheelRadius) - 4;
+    this.jeep = new Vehicle(this, x, this.terrain.heightAt(x) - lift, st, customOf(def.id), this.world.groundFriction);
+    this.jeep.heightAt = (q) => this.terrain.heightAt(q);
+    this.jeep.slopeAt = (q) => this.terrain.slopeAt(q);
+    Object.assign(this, { crashed: false, upsideDown: 0, airTime: 0, airSpin: 0, stallTimer: 0, emptyTimer: 0, warnedLowFuel: false, jumped: false });
+    this.lastAngle = this.jeep.angle;
+    this.fuel = st.fuelCapacity * this.fuelMult;
+    this.crashSmoke.stop();
+    bus.emit('toast', 'Back to the checkpoint', 'good');
   }
 
   private createParticles(): void {
@@ -379,6 +430,19 @@ export class GameScene extends Phaser.Scene {
 
     // distance, and milestone coins that grow the farther you go
     this.maxX = Math.max(this.maxX, j.x - this.startX);
+    this.runTime += dt;
+    // custom tracks: checkpoints refill the tank and become the respawn point; the finish ends the run
+    while (this.nextCheckpoint < this.checkpoints.length && j.x >= this.checkpoints[this.nextCheckpoint]) {
+      this.respawnX = this.checkpoints[this.nextCheckpoint++];
+      this.fuel = j.stats.fuelCapacity * this.fuelMult; this.warnedLowFuel = false;
+      bus.emit('toast', `Checkpoint ${this.nextCheckpoint}  ·  fuel full`, 'good');
+      audio.fuel();
+    }
+    if (this.finishX !== null && j.x >= this.finishX) {
+      this.sparkle.setParticleTint(0xffffff).emitParticleAt(j.x, j.y - 40, Math.ceil(30 * this.q.particles));
+      this.finish('finished');
+      return;
+    }
     const reached = Math.floor(this.maxX / PX_PER_METRE / MILESTONE_STEP);
     while (this.lastMilestone < reached) {
       this.lastMilestone++;
@@ -565,7 +629,7 @@ export class GameScene extends Phaser.Scene {
     audio.stopDrive();
     this.crashSmoke.start();
     bus.emit('crash');
-    this.time.delayedCall(1400, () => this.finish('driver-down'));
+    this.time.delayedCall(1400, () => (this.respawnX !== null ? this.respawn() : this.finish('driver-down')));
   }
 
   private finish(reason: GameOverReason): void {
@@ -579,13 +643,19 @@ export class GameScene extends Phaser.Scene {
     this.best = best;
     // event runs keep their own bests and bank nothing; normal runs bank in the background
     // (server-validated when signed in) and the HUD updates when it answers
-    if (ev) { const res = recordEvent(ev, distance); setTimeout(() => bus.emit('event-result', ev, res), 0); }
+    const time = reason === 'finished' ? Math.round(this.runTime * 10) / 10 : undefined;
+    if (ev) {
+      const res: EventResult = ev.test
+        ? { best: distance, newBest: false, reached: 0, firstClear: false, streak: 0, time }
+        : recordEvent(ev, distance, Date.now(), time);
+      setTimeout(() => bus.emit('event-result', ev, res), 0);
+    }
     else void bankRun(summary).then((res) => bus.emit('banked', res));
     audio.stopDrive();
-    audio.jingle(newRecord ? 'record' : 'over');
+    audio.jingle(newRecord || reason === 'finished' ? 'record' : 'over');
     audio.playMusic('menu');
-    if (newRecord) this.jeep.driver.cheer();
-    bus.emit('gameover', { reason, worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: this.totalAir, best: this.best, newRecord });
+    if (newRecord || reason === 'finished') this.jeep.driver.cheer();
+    bus.emit('gameover', { reason, worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: this.totalAir, best: this.best, newRecord: newRecord && !ev?.test, time });
   }
 
   private publishHud(): void {

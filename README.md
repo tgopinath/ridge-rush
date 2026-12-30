@@ -14,7 +14,9 @@ Phases 1–4 are playable in the browser: physics driving, pickups and HUD, orig
 
 - **Daily challenge**: one course a day for everyone (world, seed, rule and goal worked out from the date, offline), with a streak.
 - **Weekly event**: a themed course for the week (Ramp Week, Moon Hop, Bumpy Roads, Fuel Crisis, Mountain Pass) with bronze, silver and gold distances.
-- **Track builder**: pick a world and set rolling, hills, bumps, climbs, jumps and craters; share it as a short code or `?track=` link.
+- **Track editor** (Home → Draw your own course): drag control points to shape the ground (tap to add, drag to move, select + Delete to remove) with adjustable smoothing; pick a theme; tap the palette to place bronze/silver/gold coin rows, gems, fuel cans, ramps, bumps, checkpoints and the finish. Undo/redo, pinch or +/− to zoom, drag empty space to pan. **Test** drives it straight away and the pencil button (or Pause → Back to editor) returns with the undo history intact. Tracks save on the device as you go; the menu lists, opens, copies and deletes them.
+- **Track check**: walls steeper than the starting jeep can climb, fuel gaps between cans/checkpoints, a missing or misplaced finish and items past the finish are flagged on the canvas and in the check list (limits calibrated with the dev test bot, see `DEFAULT_VEHICLE` in `apps/web/src/game/customTrack.ts`).
+- **Share codes**: drawn tracks share as `HR2-…` codes or `?track=` links; the menu can also generate hills from the old sliders. Old slider codes (`1.48213.574310`) still load and drive exactly as before, and can be turned into an editable 1 km copy. Checkpoints refill the tank and respawn you there after a crash; crossing the finish ends the run with a time.
 - Event runs keep their own bests (on this device) and don't bank coins, XP or world bests, so custom tracks can't be farmed. Inside games.baniantreee.com they award trophies.
 - Not built: online PvP, global leaderboards, racing teams. They need a server with anti-cheat that doesn't exist yet.
 
@@ -34,6 +36,8 @@ npm run emulators    # terminal 1
 npm run dev:cloud    # terminal 2 → http://localhost:5310 wired to the emulators
 npm run test:cloud   # 16 end-to-end backend checks
 ```
+
+Unit tests (track share codes, old and new, and track validation): `npm test`.
 
 Controls
 

@@ -4,6 +4,7 @@ import { Terrain } from './terrain';
 import { COIN_VALUES, FUEL, PX_PER_METRE, TERRAIN } from '@shared/constants/game';
 import type { CoinKind } from '@shared/types/game';
 import { TEX_SCALE } from './textures';
+import { COIN_ROW, type TrackItem } from './customTrack';
 
 export type PickupKind = CoinKind | 'gem' | 'fuel';
 
@@ -23,9 +24,11 @@ export class Pickups {
   private items: Pickup[] = [];
   private collected = new Set<string>();
 
-  constructor(private scene: Phaser.Scene, private terrain: Terrain, private seed: number) {}
+  /** `placed`: hand-placed items of a custom track (metres); replaces the generated coins and cans. */
+  constructor(private scene: Phaser.Scene, private terrain: Terrain, private seed: number, private placed?: TrackItem[]) {}
 
   spawnChunk(index: number, x0: number, x1: number): void {
+    if (this.placed) { this.spawnPlaced(index, x0, x1); return; }
     const rnd = mulberry32(this.seed * 31 + index * 104729);
     // fuel cans that fall inside this chunk
     for (let n = 0; n < 500; n++) {
@@ -56,6 +59,21 @@ export class Pickups {
       const gx = x0 + 200 + rnd() * (x1 - x0 - 400);
       this.add(`g${index}`, 'gem', gx, this.terrain.heightAt(gx) - 120, index);
     }
+  }
+
+  private spawnPlaced(index: number, x0: number, x1: number): void {
+    const px = (m: number) => TERRAIN.flatStart + m * PX_PER_METRE;
+    this.placed!.forEach((it, n) => {
+      if (it.kind === 'bronze' || it.kind === 'silver' || it.kind === 'gold') {
+        for (let c = 0; c < COIN_ROW.count; c++) {
+          const cx = px(it.x + c * COIN_ROW.spacing);
+          if (cx >= x0 && cx < x1) this.add(`p${n}_${c}`, it.kind, cx, this.terrain.heightAt(cx) - 52, index);
+        }
+      } else if (it.kind === 'gem' || it.kind === 'fuel') {
+        const x = px(it.x);
+        if (x >= x0 && x < x1) this.add(`p${n}`, it.kind, x, this.terrain.heightAt(x) - (it.kind === 'fuel' ? 40 : 100), index);
+      }
+    });
   }
 
   private nearestFuel(x: number): number {

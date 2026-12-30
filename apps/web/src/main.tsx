@@ -13,6 +13,7 @@ import { App, type Tab } from './shell/App';
 import { setArtScene } from './shell/store';
 import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
 import type { EventRun } from './game/events';
+import { editorSession } from './game/trackStore';
 
 // Guard against a 0x0 viewport (hidden tab/iframe at load), which breaks WebGL framebuffers.
 const size = () => ({ w: Math.max(320, Math.round(window.innerWidth * DPR)), h: Math.max(200, Math.round(window.innerHeight * DPR)) });
@@ -76,7 +77,9 @@ const actions = {
   pause: () => { paused = true; game.scene.pause('game'); game.scene.pause('bg'); audio.stopDrive(); audio.playMusic('menu'); },
   resume: () => { paused = false; game.scene.resume('game'); game.scene.resume('bg'); audio.playMusic('drive'); },
   restart: () => { paused = false; game.scene.resume('bg'); audio.stopDrive(); audio.playMusic('drive'); game.scene.getScene('game').scene.restart(); },
-  toMenu: (tab?: Tab) => showMenu(tab),
+  toMenu: (tab?: Tab | 'editor') => {
+    if (tab === 'editor') { editorSession.reopen = true; showMenu('home'); } else showMenu(tab);
+  },
 };
 
 mountHud(hudRoot, actions);

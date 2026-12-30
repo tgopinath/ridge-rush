@@ -12,13 +12,14 @@ import type { BankResult } from '../game/profile';
  * DOM HUD layered over the canvas. It only reads `hud` (written by the game each frame) and
  * writes `controls`; React takes over menus in Phase 4, but the in-race HUD stays this light.
  */
-export interface HudActions { pause(): void; resume(): void; restart(): void; isPaused(): boolean; toMenu(tab?: 'home' | 'garage' | 'worlds'): void }
+export interface HudActions { pause(): void; resume(): void; restart(): void; isPaused(): boolean; toMenu(tab?: 'home' | 'garage' | 'worlds' | 'editor'): void }
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
 const ICON = {
   pause: '<svg viewBox="0 0 24 24" width="26" height="26"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
   fuel: '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 4h9a1 1 0 0 1 1 1v15H4V5a1 1 0 0 1 1-1Zm1 2v5h7V6H6Zm10 3 3 3v6a1.5 1.5 0 0 1-3 0v-4h-1V9h1Z" fill="currentColor"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" width="24" height="24"><path d="m4 16.5 10.6-10.6 3.5 3.5L7.5 20H4v-3.5Zm12-12 1.4-1.4a1.5 1.5 0 0 1 2.1 0l1.4 1.4a1.5 1.5 0 0 1 0 2.1L19.5 8 16 4.5Z" fill="currentColor"/></svg>',
   coin: '<span class="coin-ico"></span>',
   gem: '<span class="gem-ico"></span>',
 };
@@ -56,6 +57,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
       </div>
       <div class="dist"><b id="h-dist">0</b><small> m</small> <span class="best">best <span id="h-best">0</span> m</span></div>
     </div>
+    <button class="icon-btn edit-btn" id="btn-edit" data-act="editor" aria-label="Back to the track editor" hidden>${ICON.edit}</button>
     <button class="icon-btn" id="btn-pause" aria-label="Pause">${ICON.pause}</button>
   </div>
   <div class="low-fuel" id="low-fuel">LOW FUEL</div>
@@ -73,6 +75,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
       <h2>Paused</h2>
       <button class="btn primary" data-act="resume">Resume</button>
       <button class="btn" data-act="restart">Restart</button>
+      <button class="btn" data-act="editor" hidden>Back to editor</button>
       <button class="btn" data-act="settings">Settings</button>
       <button class="btn" data-act="menu">Quit to menu</button>
       <p class="keys">Keys: → / D gas · ← / A brake · Space nitro · F refuel · P pause · R restart</p>
@@ -93,6 +96,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
       <p class="banked" id="o-banked"></p>
       <div class="row">
         <button class="btn" data-act="garage">Garage</button>
+        <button class="btn" data-act="editor" hidden>Edit track</button>
         <button class="btn" data-act="share">Share</button>
         <button class="btn primary" data-act="restart">Retry</button>
       </div>
@@ -146,6 +150,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     if (act === 'restart') restart();
     if (act === 'share' && last) share(last);
     if (act === 'menu' || act === 'garage') { closeAll(); actions.toMenu(act === 'garage' ? 'garage' : 'home'); }
+    if (act === 'editor') { closeAll(); actions.toMenu('editor'); }
     if (act === 'settings') { ovPause.hidden = true; ovSettings.hidden = false; }
     if (act === 'settings-back') { ovSettings.hidden = true; ovPause.hidden = false; }
     if ((e.target as HTMLElement).closest('button')) audio.click();
@@ -197,6 +202,11 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   Object.assign(root, { togglePause, restart, closeAll });
 
   // ---- events from the game ----
+  // test drives from the track editor swap Garage/Share for a way back to the editor
+  bus.on('run-start', (m: { test: boolean }) => {
+    root.querySelectorAll<HTMLElement>('[data-act="editor"]').forEach((b) => { b.hidden = !m.test; });
+    root.querySelectorAll<HTMLElement>('[data-act="garage"], [data-act="share"]').forEach((b) => { b.hidden = m.test; });
+  });
   bus.on('toast', (text: string, tone = 'good') => {
     const box = $('#toasts', root);
     const t = document.createElement('div');
@@ -209,7 +219,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   bus.on('gameover', (r: RunResult) => {
     last = r;
     releaseAll();
-    $('#o-reason', root).textContent = r.reason === 'driver-down' ? 'Driver down!' : 'Out of fuel!';
+    $('#o-reason', root).textContent = r.reason === 'finished' ? `Finished in ${r.time?.toFixed(1)} s!` : r.reason === 'driver-down' ? 'Driver down!' : 'Out of fuel!';
     $('#o-dist', root).textContent = String(r.distance);
     $('#o-coins', root).textContent = r.coins.toLocaleString();
     $('#o-gems', root).textContent = String(r.gems);
@@ -226,12 +236,14 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   bus.on('event-result', (ev: EventRun, r: EventResult) => {
     const el = $('#o-banked', root);
     el.className = 'banked';
+    if (ev.test) { el.textContent = 'Test drive. Nothing is saved. Tap Edit track to keep building.'; return; }
+    const timeLine = r.bestTime !== undefined ? ` · fastest finish ${r.bestTime.toFixed(1)} s` : ev.custom ? ' · not finished yet' : '';
     const goal = ev.goals.length
       ? ev.kind === 'weekly'
         ? ` · ${['No medal yet', 'Bronze', 'Silver', 'Gold'][r.reached]}${r.reached < 3 ? ` (next: ${ev.goals[r.reached].toLocaleString()} m)` : ''}`
         : r.reached ? ' · Challenge complete!' : ` · Goal ${ev.goals[0].toLocaleString()} m`
       : '';
-    el.textContent = `${ev.title}: best ${r.best.toLocaleString()} m${goal}. Event runs don’t earn coins.`;
+    el.textContent = `${ev.title}: best ${r.best.toLocaleString()} m${timeLine}${goal}. Event runs don’t earn coins.`;
     if (r.firstClear) bus.emit('toast', ev.kind === 'daily' ? `Daily challenge done! Streak: ${r.streak} day${r.streak === 1 ? '' : 's'}` : `${ev.title}: ${['', 'Bronze', 'Silver', 'Gold'][r.reached]} medal!`, 'bonus');
     onEventResult(ev, r);
   });

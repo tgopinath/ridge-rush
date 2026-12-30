@@ -7,6 +7,8 @@ import { WORLDS, WORLD_BY_ID } from '@shared/configs/worlds';
 import { dayKey } from '@shared/configs/progression';
 import type { WorldDef } from '@shared/types/game';
 import { hash1 } from './rng';
+import { groundFn, type CustomTrack } from './customTrack';
+import { decodeCustomTrack, encodeCustomTrack, extractCode } from './trackCode';
 
 export type Shape = WorldDef['shape'];
 export type Rule = 'normal' | 'half-tank' | 'low-gravity' | 'heavy';
@@ -19,6 +21,12 @@ export interface EventRun {
   shape: Shape;
   rule: Rule;
   goals: number[];       // metres; one goal for daily, bronze/silver/gold for weekly, none for tracks
+  /** hand-drawn ground, items, checkpoints and finish (tracks made in the editor) */
+  custom?: CustomTrack;
+  /** test drive from the editor: nothing is recorded and the HUD offers a way back */
+  test?: boolean;
+  /** share code the run was built from */
+  code?: string;
 }
 
 export const RULES: Record<Rule, { label: string; fuel: number; gravity: number }> = {
@@ -73,13 +81,40 @@ export function encodeTrack(worldId: string, seed: number, shape: Shape): string
   return `${w}.${Math.abs(Math.floor(seed)) % 1000000}.${SHAPE_KEYS.map((k) => toDigit(shape[k])).join('')}`;
 }
 
-export function decodeTrack(code: string): EventRun | null {
+/** Old slider codes ("1.48213.574310") only. */
+export function decodeSliderTrack(code: string): EventRun | null {
   const m = /^(\d)\.(\d{1,6})\.(\d{6})$/.exec(code.trim());
   if (!m || !WORLDS[+m[1]]) return null;
   const world = WORLDS[+m[1]];
   const shape = Object.fromEntries(SHAPE_KEYS.map((k, i) => [k, +m[3][i] * 0.2])) as unknown as Shape;
   const canon = `${m[1]}.${+m[2]}.${m[3]}`;
-  return { id: `track-${canon}`, kind: 'track', title: `Custom track ${canon}`, worldId: world.id, seed: +m[2], shape, rule: 'normal', goals: [] };
+  return { id: `track-${canon}`, kind: 'track', title: `Custom track ${canon}`, worldId: world.id, seed: +m[2], shape, rule: 'normal', goals: [], code: canon };
+}
+
+/** Short stable id for a long code, so local bests stay keyed per track. */
+function codeId(code: string): string {
+  let a = 0x811c9dc5, b = 0x9e3779b1;
+  for (let i = 0; i < code.length; i++) { const c = code.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822507); }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
+/** Run for a hand-drawn track. */
+export function customRun(track: CustomTrack, opts: { test?: boolean } = {}): EventRun {
+  const code = encodeCustomTrack(track);
+  const world = WORLD_BY_ID[track.worldId] ?? WORLDS[0];
+  return {
+    id: `track-${codeId(code)}`, kind: 'track', title: track.name || 'Custom track', worldId: world.id, seed: world.seed, shape: world.shape,
+    rule: 'normal', goals: [], custom: track, test: opts.test, code,
+  };
+}
+
+/** Any share code (old slider code, new drawn-track code, or a pasted link containing one). */
+export function decodeTrack(text: string): EventRun | null {
+  const code = extractCode(text);
+  const old = decodeSliderTrack(code);
+  if (old) return old;
+  const t = decodeCustomTrack(code);
+  return t ? customRun(t) : null;
 }
 
 export function trackLink(code: string): string {
@@ -89,12 +124,12 @@ export function trackLink(code: string): string {
 /** World as the run sees it: same art and physics, event seed/shape, rule gravity. */
 export function eventWorld(ev: EventRun): WorldDef {
   const base = WORLD_BY_ID[ev.worldId] ?? WORLDS[0];
-  return { ...base, seed: ev.seed, shape: ev.shape, gravity: base.gravity * RULES[ev.rule].gravity };
+  return { ...base, seed: ev.seed, shape: ev.shape, gravity: base.gravity * RULES[ev.rule].gravity, ground: ev.custom ? groundFn(ev.custom) : undefined };
 }
 
 // ---- local bests and daily streak ----
 const KEY = 'hill-ride-events';
-interface Store { best: Record<string, number>; streak: { lastDay: string | null; count: number } }
+interface Store { best: Record<string, number>; streak: { lastDay: string | null; count: number }; times?: Record<string, number> }
 function read(): Store {
   try { const s = JSON.parse(localStorage.getItem(KEY) ?? '') as Store; if (s && s.best) return s; } catch { /* fresh */ }
   return { best: {}, streak: { lastDay: null, count: 0 } };
@@ -106,10 +141,10 @@ export const eventStore = {
   subscribe: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
 };
 
-export interface EventResult { best: number; newBest: boolean; reached: number; firstClear: boolean; streak: number }
+export interface EventResult { best: number; newBest: boolean; reached: number; firstClear: boolean; streak: number; time?: number; bestTime?: number }
 
 /** Records a finished event run. `reached` = number of goals now met. */
-export function recordEvent(ev: EventRun, distance: number, now = Date.now()): EventResult {
+export function recordEvent(ev: EventRun, distance: number, now = Date.now(), finishTime?: number): EventResult {
   const s = read();
   const prev = s.best[ev.id] ?? 0;
   const best = Math.max(prev, distance);
@@ -124,9 +159,15 @@ export function recordEvent(ev: EventRun, distance: number, now = Date.now()): E
   const cutoff = dayKey(now - 21 * 86400000);
   for (const k of Object.keys(s.best)) { const d = /^(daily|week)-(.+)$/.exec(k); if (d && d[2] < cutoff) delete s.best[k]; }
   s.best[ev.id] = best;
+  let bestTime: number | undefined;
+  if (finishTime !== undefined) {
+    s.times = s.times ?? {};
+    bestTime = Math.min(s.times[ev.id] ?? Infinity, finishTime);
+    s.times[ev.id] = bestTime;
+  } else bestTime = s.times?.[ev.id];
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ }
   cache = s; listeners.forEach((f) => f());
-  return { best, newBest: distance > prev, reached, firstClear: reached > before, streak: s.streak.count };
+  return { best, newBest: distance > prev, reached, firstClear: reached > before, streak: s.streak.count, time: finishTime, bestTime };
 }
 
 export const streakAlive = (s: Store, now = Date.now()) => s.streak.lastDay === dayKey(now) || s.streak.lastDay === dayKey(now - 86400000) ? s.streak.count : 0;
