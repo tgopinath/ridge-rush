@@ -5,7 +5,7 @@ import { Pickups } from './pickups';
 import { Vehicle } from './vehicle';
 import { controls } from './input';
 import { bus, hud } from './bus';
-import { profile, upgradesOf, customOf, beginRun, bankRun, buyFuel, nextRefuelPrice } from './profile';
+import { profile, upgradesOf, customOf, beginRun, bankRun } from './profile';
 import { MILESTONE_STEP, milestoneCoins } from '@shared/configs/progression';
 import { audio } from './audio';
 import { loadSettings, QUALITY } from './settings';
@@ -13,10 +13,11 @@ import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
 import { VEHICLE_BY_ID, VEHICLES } from '@shared/configs/vehicles';
 import { applyUpgrades, ZERO_LEVELS } from '@shared/configs/upgrades';
 import { defaultCustom } from './profile';
-import { FUEL, NITRO, PX_PER_METRE, PHYSICS_STEP_MS, MAX_STEPS_PER_FRAME, PICKUP_RADIUS, TERRAIN, FLIP_COIN_BONUS } from '@shared/constants/game';
+import { NITRO, PX_PER_METRE, PHYSICS_STEP_MS, MAX_STEPS_PER_FRAME, PICKUP_RADIUS, TERRAIN, FLIP_COIN_BONUS } from '@shared/constants/game';
 import type { GameOverReason, WorldDef } from '@shared/types/game';
 import { eventStore, eventWorld, recordEvent, RULES, type EventRun, type EventResult } from './events';
 import { runEnded } from './leaderboard';
+import { Condition, DAMAGE, hazardHit, landing, PART_FAIL, PARTS, type Part, wheelLossKills } from './damage';
 
 export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean; event?: EventRun }
 
@@ -62,7 +63,7 @@ export class BackgroundScene extends Phaser.Scene {
     this.far?.setTexture('hills-far');
     this.near?.setTexture('hills-near');
     this.sun?.setTexture(world.sky === 'moon-night' ? 'earth' : 'sun').setAlpha(world.sky === 'pale-sun' ? 0.75 : 1);
-    this.clouds.forEach((c) => c.img.setVisible(world.sky !== 'moon-night').setTint(world.id === 'desert' ? 0xfff3e0 : 0xffffff));
+    this.clouds.forEach((c) => c.img.setVisible(world.sky !== 'moon-night').setTint(world.id === 'snow' ? 0xffffff : 0xffe9c9));
     this.birds.forEach((b) => b.img.destroy()); this.birds = [];
     this.snow?.stop();
     if (world.snowfall) this.snow?.start();
@@ -77,7 +78,7 @@ export class BackgroundScene extends Phaser.Scene {
     buildHillStrip(this, 'hills-near', p.nearHills, 1024, 260, 4.1, 1);
     this.sun = this.add.image(0, 0, 'sun');
     for (let i = 0; i < QUALITY_NOW.clouds; i++) {
-      const img = this.add.image(0, 0, 'cloud').setAlpha(0.9);
+      const img = this.add.image(0, 0, 'cloud').setAlpha(0.55);
       this.clouds.push({ img, depth: 0.03 + Math.random() * 0.06, x: Math.random() * 2400, y: 0.06 + Math.random() * 0.3 });
     }
     this.far = this.add.tileSprite(0, 0, 10, 10, 'hills-far').setOrigin(0, 1).setTileScale(1 / HQ);
@@ -100,7 +101,8 @@ export class BackgroundScene extends Phaser.Scene {
     const s = h / 720;
     this.far.setSize(w / (s * 1.1), 300).setScale(s * 1.1);
     this.near.setSize(w / (s * 1.25), 260).setScale(s * 1.25);
-    this.clouds.forEach((c) => c.img.setScale((s * (0.7 + c.depth * 6)) / 3));
+    const art = Math.min(s, w / 620); // tall phones: keep the sun and mist in proportion to the width
+    this.clouds.forEach((c) => c.img.setScale((art * (0.7 + c.depth * 6)) / 3));
     this.sun.setPosition(w * 0.78, h * 0.2);
     // aerial haze between the far and near hills: distant land fades into the sky colour
     this.haze.clear();
@@ -132,7 +134,7 @@ export class BackgroundScene extends Phaser.Scene {
       c.img.setPosition(x, h * c.y + lift * 0.2);
     });
     // the sun's glow breathes a little ("lighting")
-    this.sun.setY(h * 0.2 + lift * 0.1).setScale((s / HQ) * (this.world.sky === 'moon-night' ? 0.7 : 0.9) * (1 + Math.sin(this.time.now / 900) * 0.028));
+    this.sun.setY(h * 0.2 + lift * 0.1).setScale((Math.min(s, w / 620) / HQ) * (this.world.sky === 'moon-night' ? 0.7 : 0.9) * (1 + Math.sin(this.time.now / 900) * 0.028));
     // a small flock crosses the sky now and then
     if (this.time.now > this.nextFlock && this.world.birds) {
       this.nextFlock = this.time.now + 14000 + Math.random() * 16000;
@@ -165,7 +167,11 @@ export class GameScene extends Phaser.Scene {
   private startX = 300;
 
   // run state
-  private fuel = 100;
+  private cond!: Condition;
+  private broken: Part | null = null;
+  private warned = new Set<string>();
+  private airSteps = 0;
+  private flashText = 0;
   private nitro = NITRO.startAmount;
   private coins = 0;
   private gems = 0;
@@ -176,11 +182,8 @@ export class GameScene extends Phaser.Scene {
   private totalAir = 0;
   private airSpin = 0;
   private lastAngle = 0;
-  private stallTimer = 0;
-  private emptyTimer = 0;
   private over = false;
   private crashed = false;
-  private warnedLowFuel = false;
   private camPos = { x: 0, y: 0 };
   private zoomNow = 1;
 
@@ -202,9 +205,7 @@ export class GameScene extends Phaser.Scene {
   private lastScrape = 0;
   private q = QUALITY_NOW;
   private lastMilestone = 0;
-  private refueling = false;
   private smokeTimer = 0;
-  private fuelMult = 1;
   // custom tracks: checkpoints (px, in order), finish line (px), last checkpoint passed, run clock
   private checkpoints: number[] = [];
   private nextCheckpoint = 0;
@@ -228,13 +229,12 @@ export class GameScene extends Phaser.Scene {
     const stats = applyUpgrades(def, upgradesOf(def.id));
     this.stats = stats;
     Object.assign(this, { upsideDown: 0, lineup: [],
-      fuel: stats.fuelCapacity, nitro: NITRO.startAmount, coins: 0, gems: 0, maxX: 0, flips: 0, airTime: 0, totalAir: 0,
-      airSpin: 0, stallTimer: 0, emptyTimer: 0, over: false, crashed: false, warnedLowFuel: false, acc: 0,
-      skids: [], skidLevel: 0, wasBoosting: false, jumped: false, lastScrape: 0, lastMilestone: 0, refueling: false,
+      broken: null, warned: new Set<string>(), airSteps: 0, flashText: 0, nitro: NITRO.startAmount, coins: 0, gems: 0, maxX: 0, flips: 0, airTime: 0, totalAir: 0,
+      airSpin: 0, over: false, crashed: false, acc: 0,
+      skids: [], skidLevel: 0, wasBoosting: false, jumped: false, lastScrape: 0, lastMilestone: 0,
       q: QUALITY[loadSettings().quality],
     });
-    this.fuelMult = ev ? RULES[ev.rule].fuel : 1;
-    this.fuel = stats.fuelCapacity * this.fuelMult;
+    this.cond = this.freshCondition();
     this.best = ev ? eventStore.get().best[ev.id] ?? 0 : profile.get().best[this.world.id] ?? 0;
     this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
     this.matter.world.setGravity(0, this.world.gravity);
@@ -277,19 +277,16 @@ export class GameScene extends Phaser.Scene {
     this.listenCollisions();
     this.drawMarkers();
     bus.emit('run-start', { test: !!ev?.test, custom: !!custom });
-    const onRefuel = () => this.refuel();
-    bus.on('refuel', onRefuel);
-    this.events.once('shutdown', () => bus.off('refuel', onRefuel));
     this.events.once('shutdown', () => { this.markers.forEach((m) => m.destroy()); this.markers = []; this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll(); });
     this.dust.setParticleTint(this.world.palette.dust);
     if (!this.cfg.lineup && !ev) beginRun(def.id, this.world.id);
-    bus.emit('toast', ev ? `${ev.title}${ev.goals.length ? ` · reach ${ev.goals[0].toLocaleString()} m` : this.finishX ? ' · reach the finish' : ''}` : 'Hold the gas to climb!', 'good');
+    bus.emit('toast', ev ? `${ev.title}${ev.goals.length ? ` · reach ${ev.goals[0].toLocaleString()} m` : this.finishX ? ' · reach the finish' : ''}` : 'Easy on the throttle. No repairs up here!', 'good');
     audio.playMusic('drive');
   }
 
   /** Checkpoint flags and the finish gate of a custom track (static, so drawn once). */
   private drawMarkers(): void {
-    const font = { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontStyle: '600', stroke: '#0e121a', strokeThickness: 4 };
+    const font = { fontFamily: '"Overpass", system-ui, sans-serif', fontStyle: '600', stroke: '#0e121a', strokeThickness: 4 };
     for (const x of this.checkpoints) {
       const y = this.terrain.heightAt(x);
       this.markers.push(this.add.image(x, y + 8, 'flag').setOrigin(0.5, 1).setScale(TEX_SCALE_MARK).setDepth(1.5).setTint(0x7fd8ff));
@@ -304,7 +301,12 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Driver down after a checkpoint: a fresh vehicle at the last checkpoint with a full tank. */
+  private freshCondition(): Condition {
+    const ev = this.cfg.event;
+    return new Condition(this.stats.toughness / 100, ev ? RULES[ev.rule].damage : 1);
+  }
+
+  /** Wrecked after a checkpoint: a fresh vehicle at the last checkpoint. */
   private respawn(): void {
     if (this.over || this.respawnX === null) return;
     const def = VEHICLE_BY_ID[this.cfg.vehicleId] ?? VEHICLES[0], st = this.stats;
@@ -313,9 +315,9 @@ export class GameScene extends Phaser.Scene {
     this.jeep = new Vehicle(this, x, this.terrain.heightAt(x) - lift, st, customOf(def.id), this.world.groundFriction);
     this.jeep.heightAt = (q) => this.terrain.heightAt(q);
     this.jeep.slopeAt = (q) => this.terrain.slopeAt(q);
-    Object.assign(this, { crashed: false, upsideDown: 0, airTime: 0, airSpin: 0, stallTimer: 0, emptyTimer: 0, warnedLowFuel: false, jumped: false });
+    Object.assign(this, { crashed: false, broken: null, warned: new Set<string>(), airSteps: 0, upsideDown: 0, airTime: 0, airSpin: 0, jumped: false });
     this.lastAngle = this.jeep.angle;
-    this.fuel = st.fuelCapacity * this.fuelMult;
+    this.cond = this.freshCondition();
     this.crashSmoke.stop();
     bus.emit('toast', 'Back to the checkpoint', 'good');
   }
@@ -323,7 +325,7 @@ export class GameScene extends Phaser.Scene {
   private createParticles(): void {
     this.dust = this.add.particles(0, 0, 'puff', {
       lifespan: { min: 400, max: 800 }, speedX: { min: -70, max: -20 }, speedY: { min: -60, max: -15 },
-      scale: { start: 0.35, end: 0.9 }, alpha: { start: 0.55, end: 0 }, tint: [0xc9a57c, 0xb88d60, 0xd8bf9a], emitting: false,
+      scale: { start: 0.35, end: 0.9 }, alpha: { start: 0.55, end: 0 }, tint: 0xffffff, emitting: false,
     }).setDepth(6);
     this.smoke = this.add.particles(0, 0, 'puff', {
       lifespan: 700, speedX: { min: -40, max: -10 }, speedY: { min: -40, max: -15 },
@@ -383,7 +385,8 @@ export class GameScene extends Phaser.Scene {
   update(time: number, deltaMs: number): void {
     const dt = Math.min(deltaMs, 100) / 1000;
     const j = this.jeep;
-    const alive = !this.over && !this.crashed;
+    const alive = !this.over && !this.crashed && !this.broken;
+    const power = this.broken ? 0 : this.cond.power;
 
     // ---- fixed-step physics (frame-rate independent) ----
     this.acc += Math.min(deltaMs, PHYSICS_STEP_MS * MAX_STEPS_PER_FRAME);
@@ -391,11 +394,17 @@ export class GameScene extends Phaser.Scene {
     while (this.acc >= PHYSICS_STEP_MS && steps < MAX_STEPS_PER_FRAME) {
       j.drive({
         gas: alive && controls.gas, brake: alive && controls.brake, nitro: alive && controls.nitro,
-        hasFuel: this.fuel > 0, nitroAvailable: this.nitro > 0,
+        power, nitroAvailable: this.nitro > 0,
       }, this.world.gravity);
-      for (const v of this.lineup) v.drive({ gas: false, brake: false, nitro: false, hasFuel: true, nitroAvailable: false }, this.world.gravity);
+      for (const v of this.lineup) v.drive({ gas: false, brake: false, nitro: false, power: 1, nitroAvailable: false }, this.world.gravity);
+      const before = { x: j.chassis.velocity.x, y: j.chassis.velocity.y };
       this.matter.world.step(PHYSICS_STEP_MS);
       this.measureContacts();
+      if (!this.cfg.lineup) {
+        if (!j.grounded) this.airSteps++;
+        else { if (this.airSteps > 6) this.touchDown(before); this.airSteps = 0; }
+        if (!this.over && !this.crashed && !this.broken) this.hitHazards();
+      }
       this.acc -= PHYSICS_STEP_MS;
       steps++;
     }
@@ -403,11 +412,11 @@ export class GameScene extends Phaser.Scene {
     if (alive && !this.cfg.lineup) this.runLogic(dt, time);
     for (const v of this.lineup) v.render(dt, { throttle: false, brake: false, airTime: 0, crashed: false });
     this.updateEffects(dt, alive);
-    j.render(dt, { throttle: alive && controls.gas && this.fuel > 0, brake: alive && controls.brake, airTime: this.airTime, crashed: this.crashed });
+    j.render(dt, { throttle: alive && controls.gas, brake: alive && controls.brake, airTime: this.airTime, crashed: this.crashed });
     if (this.q.sway) this.terrain.animate(time);
     if (alive) {
       audio.updateDrive({
-        rpm: hud.rpm, throttle: controls.gas && this.fuel > 0 ? 1 : 0, running: this.fuel > 0 || Math.abs(j.speed) > 0.5,
+        rpm: hud.rpm, throttle: controls.gas ? 1 : 0, running: true,
         skid: this.skidLevel, boosting: j.boosting, speed: Math.min(1, Math.abs(j.speed) / 18),
       });
     }
@@ -419,12 +428,13 @@ export class GameScene extends Phaser.Scene {
 
   private runLogic(dt: number, time: number): void {
     const j = this.jeep;
-    // fuel
-    const throttle = controls.gas ? 1 : 0;
-    const burn = (FUEL.idleBurnPerSec + FUEL.throttleBurnPerSec * throttle + (j.boosting ? 2 : 0)) * j.stats.thirst * dt * (100 / j.stats.fuelCapacity);
-    this.fuel = Math.max(0, this.fuel - burn * (j.stats.fuelCapacity / 100));
-    const frac = this.fuel / (j.stats.fuelCapacity * this.fuelMult);
-    if (frac < FUEL.lowFuelThreshold && !this.warnedLowFuel && this.fuel > 0) { this.warnedLowFuel = true; bus.emit('toast', 'Low fuel!', 'warn'); audio.lowFuel(); }
+    const metres = this.maxX / PX_PER_METRE, c = this.cond;
+    c.run(dt, { gas: controls.gas, revs: j.wheelSpin, nitro: j.boosting, skid: this.skidLevel, metres });
+    if (c.heat > 0.75) this.warnOnce('heat', 'Engine overheating. Ease off!'); else if (c.heat < 0.5) this.warned.delete('heat');
+    if (c.engine < DAMAGE.failing) this.warnOnce('engine', 'Engine is failing!');
+    if (c.axle < DAMAGE.failing) this.warnOnce('axle', 'Axle is cracking!');
+    if (c.tyres < DAMAGE.failing) this.warnOnce('tyres', 'Tyres are shredding!');
+    if (c.broken) { this.breakDown(c.broken); return; }
 
     // nitro
     if (j.boosting) this.nitro = Math.max(0, this.nitro - NITRO.drainPerSec * j.stats.nitroDrainMul * dt);
@@ -432,12 +442,11 @@ export class GameScene extends Phaser.Scene {
     // distance, and milestone coins that grow the farther you go
     this.maxX = Math.max(this.maxX, j.x - this.startX);
     this.runTime += dt;
-    // custom tracks: checkpoints refill the tank and become the respawn point; the finish ends the run
+    // custom tracks: checkpoints become the respawn point; the finish ends the run
     while (this.nextCheckpoint < this.checkpoints.length && j.x >= this.checkpoints[this.nextCheckpoint]) {
       this.respawnX = this.checkpoints[this.nextCheckpoint++];
-      this.fuel = j.stats.fuelCapacity * this.fuelMult; this.warnedLowFuel = false;
-      bus.emit('toast', `Checkpoint ${this.nextCheckpoint}  ·  fuel full`, 'good');
-      audio.fuel();
+      bus.emit('toast', `Checkpoint ${this.nextCheckpoint}`, 'good');
+      audio.checkpoint();
     }
     if (this.finishX !== null && j.x >= this.finishX) {
       this.sparkle.setParticleTint(0xffffff).emitParticleAt(j.x, j.y - 40, Math.ceil(30 * this.q.particles));
@@ -485,32 +494,75 @@ export class GameScene extends Phaser.Scene {
     for (const p of this.pickups.update(time, probes)) this.collect(p.kind, p.sprite);
 
     // stuck on the roof → driver down (covers vehicles whose cab keeps the head off the ground)
-    if (Math.abs(Phaser.Math.Angle.Wrap(j.angle)) > 2.1 && Math.abs(j.speed) < 1.2) { this.upsideDown += dt; if (this.upsideDown > 2) this.crash(); }
+    if (Math.abs(Phaser.Math.Angle.Wrap(j.angle)) > 2.1 && Math.abs(j.speed) < 1.2) { this.upsideDown += dt; if (this.upsideDown > 0.8) this.crash(); }
     else this.upsideDown = 0;
-
-    // out of fuel → stalls
-    if (this.fuel <= 0) {
-      this.emptyTimer += dt;
-      if (Math.abs(j.speed) < 0.35) this.stallTimer += dt; else this.stallTimer = 0;
-      // if the wallet can pay for fuel, give the player a moment to tap Refuel
-      const canBuy = hud.canRefuel || this.refueling;
-      if (this.stallTimer > (canBuy ? FUEL.stallSeconds + 4 : FUEL.stallSeconds) || this.emptyTimer > (canBuy ? 16 : 12)) this.finish('out-of-fuel');
-    } else { this.stallTimer = 0; this.emptyTimer = 0; }
   }
 
-  /** Spend wallet coins to fill the tank (server-checked when signed in). */
-  private async refuel(): Promise<void> {
-    if (this.refueling || this.over || this.crashed) return;
-    this.refueling = true;
-    const price = nextRefuelPrice();
-    const r = await buyFuel();
-    this.refueling = false;
-    if (!this.scene.isActive() || this.over) return;
-    if (r.ok) {
-      this.fuel = this.jeep.stats.fuelCapacity * this.fuelMult; this.warnedLowFuel = false; this.stallTimer = 0; this.emptyTimer = 0;
-      audio.fuel();
-      bus.emit('toast', `Tank filled  ·  −${price.toLocaleString()} coins`, 'good');
-    } else bus.emit('toast', r.reason, 'warn');
+  private warnOnce(key: string, text: string): void {
+    if (this.warned.has(key)) return;
+    this.warned.add(key);
+    bus.emit('toast', text, 'warn');
+    audio.warn();
+  }
+
+  /** Wheels meet the road after a jump: hard hits crack the axle, brutal ones kill. */
+  private touchDown(v: { x: number; y: number }): void {
+    if (this.over || this.crashed || this.broken) return;
+    const j = this.jeep, slope = this.terrain.slopeAt(j.x);
+    const impact = -v.x * Math.sin(slope) + v.y * Math.cos(slope);
+    const { axle, fatal } = landing(impact, Phaser.Math.Angle.Wrap(j.angle - slope));
+    if (axle <= 0) return;
+    this.cond.hurt('axle', axle, this.maxX / PX_PER_METRE);
+    this.sparks.emitParticleAt(j.x, j.y + j.stats.suspensionLength, Math.ceil(12 * this.q.particles));
+    this.floatText(axle > 0.3 ? 'CRACK!' : 'THUD', j.x, j.y - 80, '#ff6a4d');
+    if (axle > 0.2) audio.clank();
+    if (fatal) this.crash();
+  }
+
+  private hitHazards(): void {
+    const j = this.jeep;
+    const hits = this.pickups.hazardsUnder(j.stats.hover ? [] : j.wheels.map((w, i) => ({ x: w.position.x, y: w.position.y, r: j.stats.wheelRadius[i] })));
+    for (const { h, wheel } of hits) {
+      const d = hazardHit(j.speed), m = this.maxX / PX_PER_METRE;
+      j.jolt(wheel, Math.min(6, 0.8 + Math.abs(j.speed) * 0.42));
+      this.dust.emitParticleAt(h.x, this.terrain.heightAt(h.x), 4);
+      if (d.tyres <= 0) continue;
+      this.cond.hurt('tyres', d.tyres, m); this.cond.hurt('axle', d.axle, m);
+      this.sparks.emitParticleAt(h.x, this.terrain.heightAt(h.x) - 6, Math.ceil(8 * this.q.particles));
+      audio.clank();
+      this.floatText(h.kind === 'rock' ? 'BANG!' : 'BUMP!', h.x, j.y - 80, '#ff6a4d');
+      if (!REDUCED_MOTION) this.cameras.main.shake(90, 0.004);
+    }
+  }
+
+  /** A part gave way: no drive, the vehicle rolls to a stop and the run is over. */
+  private breakDown(part: Part): void {
+    if (this.over || this.crashed || this.broken) return;
+    this.broken = part;
+    const j = this.jeep;
+    if (part === 'engine') { this.sparks.emitParticleAt(j.x + 40, j.y - 10, 24); } else j.loseWheel(part === 'axle' ? 1 : 0);
+    if (!REDUCED_MOTION) this.cameras.main.shake(200, 0.008);
+    audio.crash();
+    audio.stopDrive();
+    this.crashSmoke.start();
+    bus.emit('toast', `${PART_FAIL[part]}!`, 'warn');
+    if (wheelLossKills(part, j.speed)) {
+      j.jolt(part === 'axle' ? 1 : 0, 7);
+      this.time.delayedCall(420, () => { if (!this.over) this.crash(); });
+      return;
+    }
+    this.time.delayedCall(2300, () => { if (this.broken && !this.crashed) this.endRun('breakdown'); });
+  }
+
+  private endRun(reason: GameOverReason): void {
+    if (this.respawnX !== null) this.respawn(); else this.finish(reason);
+  }
+
+  private floatText(label: string, x: number, y: number, color: string): void {
+    if (this.time.now - this.flashText < 160) return;
+    this.flashText = this.time.now;
+    const t = this.add.text(x, y, label, { fontFamily: '"Shrikhand", system-ui, sans-serif', fontSize: '26px', color, stroke: '#2a1a14', strokeThickness: 6 }).setResolution(2).setOrigin(0.5).setDepth(8);
+    this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 750, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 
   private land(air: number): void {
@@ -531,12 +583,7 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = sprite;
     let label = '';
     let color = '#ffffff';
-    if (kind === 'fuel') {
-      this.fuel = this.jeep.stats.fuelCapacity * this.fuelMult; this.warnedLowFuel = false;
-      label = 'FUEL FULL'; color = '#ff6b5e';
-      audio.fuel();
-      this.sparkle.setParticleTint(0xff8a70);
-    } else if (kind === 'gem') {
+    if (kind === 'gem') {
       this.gems += 1; label = '+1 GEM'; color = '#c99bff';
       audio.gem();
       this.ring.emitParticleAt(x, y, 1);
@@ -548,11 +595,11 @@ export class GameScene extends Phaser.Scene {
       this.nitro = Math.min(100, this.nitro + NITRO.coinFill);
       this.sparkle.setParticleTint(kind === 'gold' ? 0xffe066 : kind === 'silver' ? 0xffffff : 0xffc08a);
     }
-    this.sparkle.emitParticleAt(x, y, Math.ceil((kind === 'fuel' || kind === 'gem' ? 14 : 5) * this.q.particles));
+    this.sparkle.emitParticleAt(x, y, Math.ceil((kind === 'gem' ? 14 : 5) * this.q.particles));
     if (kind !== 'bronze') this.jeep.driver.react('happy', 0.6);
     // the pickup flies up and fades instead of just vanishing
     this.tweens.add({ targets: sprite, y: y - 60, alpha: 0, scale: sprite.scaleY * 1.4, duration: 380, ease: 'Cubic.easeOut', onComplete: () => sprite.destroy() });
-    const t = this.add.text(x, y - 20, label, { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontSize: kind.length > 4 ? '26px' : '24px', color, fontStyle: '600', stroke: '#0e121a', strokeThickness: 4 }).setOrigin(0.5).setDepth(8);
+    const t = this.add.text(x, y - 20, label, { fontFamily: '"Overpass", system-ui, sans-serif', fontSize: kind.length > 4 ? '26px' : '24px', color, fontStyle: '600', stroke: '#0e121a', strokeThickness: 4 }).setOrigin(0.5).setDepth(8);
     this.tweens.add({ targets: t, y: y - 90, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 
@@ -588,7 +635,7 @@ export class GameScene extends Phaser.Scene {
     const ex = j.exhaust();
     // exhaust smoke while throttling
     this.smokeTimer -= dt;
-    if (alive && controls.gas && this.fuel > 0 && this.smokeTimer <= 0) { this.smoke.emitParticleAt(ex.x, ex.y, 1); this.smokeTimer = 0.08; }
+    if (alive && controls.gas && this.smokeTimer <= 0) { this.smoke.emitParticleAt(ex.x, ex.y, 1); this.smokeTimer = 0.08; }
     // nitro flames out of the exhaust
     if (j.boosting) {
       this.flameAngle = Phaser.Math.RadToDeg(ex.angle) + 180;
@@ -600,7 +647,9 @@ export class GameScene extends Phaser.Scene {
       if (!this.wasBoosting) audio.nitroStart();
     }
     this.wasBoosting = j.boosting;
-    if (this.crashed) this.crashSmoke.setPosition(j.x + 40 * Math.cos(j.angle), j.y + 40 * Math.sin(j.angle));
+    // a hot or failing engine smokes before it gives up
+    if (alive && (this.cond.heat > 0.75 || this.cond.engine < DAMAGE.failing) && Math.random() < 0.25) this.smoke.emitParticleAt(j.x + 48 * Math.cos(j.angle), j.y - 12, 1);
+    if (this.crashed || this.broken) this.crashSmoke.setPosition(j.x + 40 * Math.cos(j.angle), j.y + 40 * Math.sin(j.angle));
   }
 
   private updateCamera(dt: number): void {
@@ -623,14 +672,15 @@ export class GameScene extends Phaser.Scene {
   private crash(): void {
     this.crashed = true;
     this.jeep.loosen();
-    const hp = this.jeep.head.position;
+    const hp = this.jeep.head.position, st = this.jeep.stats, cv = this.jeep.chassis.velocity;
+    if (!st.closedCab) this.jeep.driver.eject(cv.x, cv.y, this.world.gravity, (x) => this.terrain.heightAt(x));
     this.sparks.emitParticleAt(hp.x, hp.y, 26);
     if (!REDUCED_MOTION) this.cameras.main.shake(260, 0.012);
     audio.crash();
     audio.stopDrive();
     this.crashSmoke.start();
     bus.emit('crash');
-    this.time.delayedCall(1400, () => (this.respawnX !== null ? this.respawn() : this.finish('driver-down')));
+    this.time.delayedCall(1700, () => this.endRun('driver-down'));
   }
 
   private finish(reason: GameOverReason): void {
@@ -658,23 +708,20 @@ export class GameScene extends Phaser.Scene {
     audio.jingle(newRecord || reason === 'finished' ? 'record' : 'over');
     audio.playMusic('menu');
     if (newRecord || reason === 'finished') this.jeep.driver.cheer();
-    bus.emit('gameover', { reason, worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: this.totalAir, best: this.best, newRecord: newRecord && !ev?.test, time });
+    bus.emit('gameover', { reason, failure: reason !== 'finished' && this.broken ? PART_FAIL[this.broken] : undefined, worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: this.totalAir, best: this.best, newRecord: newRecord && !ev?.test, time });
   }
 
   private publishHud(): void {
     const j = this.jeep;
-    const cap = j.stats.fuelCapacity;
-    hud.fuel = this.fuel / (cap * this.fuelMult);
-    hud.lowFuel = hud.fuel < FUEL.lowFuelThreshold;
-    hud.refuelPrice = nextRefuelPrice();
-    hud.canRefuel = profile.get().coins >= hud.refuelPrice && !this.refueling;
-    hud.showRefuel = hud.fuel < 0.4 && !this.over && !this.crashed && !this.cfg.lineup && !this.cfg.event;
+    for (const p of PARTS) hud[p] = this.cond[p];
+    hud.heat = this.cond.heat;
+    hud.slowDown = !this.over && !this.crashed && !this.broken && j.speed > DAMAGE.safeHazardSpeed && this.pickups.nextHazard(j.x) < 420;
     hud.coins = this.coins;
     hud.gems = this.gems;
     hud.distance = Math.floor(this.maxX / PX_PER_METRE);
     hud.best = this.best;
     // engine revs: wheel spin plus a free-rev when the throttle is open in the air or slipping
-    const freeRev = controls.gas && this.fuel > 0 && !this.over ? (j.grounded ? 0.12 : 0.35) : 0;
+    const freeRev = controls.gas && !this.over && !this.broken ? (j.grounded ? 0.12 : 0.35) : 0;
     const target = Math.min(1, 0.1 + j.wheelSpin * 0.8 + freeRev);
     hud.rpm += (target - hud.rpm) * 0.2;
     hud.boost = this.nitro / 100;

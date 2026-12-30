@@ -1,7 +1,7 @@
 /**
  * Hill Ride audio. Web Audio only, no library.
  *
- * - Engine, skid, wind, birds, nitro, coins, gems, fuel, jingles and both music tracks are
+ * - Engine, skid, wind, birds, nitro, coins, gems, warnings, jingles and both music tracks are
  *   synthesised here (original, licence-free).
  * - Impacts (crash, landings, clank, spring, UI click) are CC0 clips from OpenGameArt
  *   (see ASSET_CREDITS.md). Each clip has a synth fallback, so a browser that can't decode
@@ -211,7 +211,7 @@ class AudioEngine {
     [88, 91, 95, 100].forEach((n, i) => this.tone(NOTE(n), 0.3, { type: 'triangle', vol: 0.14, at: this.now() + i * 0.06 }));
   }
 
-  fuel(): void {
+  checkpoint(): void {
     if (!this.ctx) return;
     const t = this.now();
     for (let i = 0; i < 5; i++) this.tone(260 - i * 25, 0.08, { type: 'sine', vol: 0.18, at: t + i * 0.055, slide: 1.8 });
@@ -240,7 +240,7 @@ class AudioEngine {
 
   click(): void { if (this.ctx && !this.clip('click', 0.6)) this.tone(1200, 0.05, { type: 'square', vol: 0.05 }); }
 
-  lowFuel(): void { if (this.ctx) { this.tone(NOTE(76), 0.14, { type: 'square', vol: 0.07 }); this.tone(NOTE(72), 0.2, { type: 'square', vol: 0.07, at: this.now() + 0.16 }); } }
+  warn(): void { if (this.ctx) { this.tone(NOTE(76), 0.14, { type: 'square', vol: 0.07 }); this.tone(NOTE(72), 0.2, { type: 'square', vol: 0.07, at: this.now() + 0.16 }); } }
 
   jingle(kind: 'record' | 'over' | 'flip'): void {
     if (!this.ctx) return;

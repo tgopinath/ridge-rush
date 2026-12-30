@@ -40,6 +40,9 @@ export class Driver {
   private glance = 0;
   private mood: Mood = 'calm';
 
+  /** thrown out of the seat: tumbles on its own until it lands on the road */
+  private thrown: { x: number; y: number; vx: number; vy: number; rot: number; spin: number; ground: (x: number) => number; g: number } | null = null;
+
   private sc: number;
   private seat: { x: number; y: number };
   private suffix: string;
@@ -61,6 +64,27 @@ export class Driver {
 
   land(force: number): void { this.squash = Math.min(1, Math.max(this.squash, force)); }
 
+  eject(vx: number, vy: number, gravity: number, ground: (x: number) => number): void {
+    this.thrown = { x: this.torso.x, y: this.torso.y - 6, vx: vx * 60 + 90, vy: Math.min(vy, 0) * 40 - 330, rot: this.torso.rotation, spin: 7, ground, g: gravity * 900 };
+    this.wheel.setVisible(false);
+    [this.torso, this.arm, this.head].forEach((s, i) => s.setDepth(6 + i * 0.05));
+  }
+
+  private tumble(dt: number): void {
+    const b = this.thrown!, sc = this.sc, TS = TEX_SCALE * sc;
+    b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.spin * dt;
+    const floor = b.ground(b.x) - 12 * sc;
+    if (b.y > floor) { b.y = floor; b.vy *= -0.3; b.vx *= 0.7; b.spin *= 0.6; if (Math.abs(b.vy) < 40) { b.vy = 0; b.vx *= Math.max(0, 1 - dt * 6); b.spin = 0; b.rot += Phaser.Math.Angle.Wrap(-Math.PI / 2 - b.rot) * Math.min(1, dt * 8); } }
+    const c = Math.cos(b.rot), s = Math.sin(b.rot);
+    this.torso.setPosition(b.x, b.y).setRotation(b.rot).setScale(TS);
+    this.head.setPosition(b.x + 20 * sc * s, b.y - 20 * sc * c).setRotation(b.rot);
+    this.arm.setPosition(b.x + 6 * sc * s, b.y - 6 * sc * c).setRotation(b.rot + 2.2).setScale(TS);
+    this.stars.forEach((st, i) => {
+      const a = this.t * 4 + (i * Math.PI * 2) / 3;
+      st.setVisible(true).setPosition(this.head.x + Math.cos(a) * 18, this.head.y - 16 + Math.sin(a) * 6).setRotation(this.t * 5).setDepth(6.2);
+    });
+  }
+
   cheer(): void { this.cheering = true; }
 
   update(dt: number, pose: DriverPose): void {
@@ -76,6 +100,8 @@ export class Driver {
     else if (p.airTime > 0.35) mood = 'wow';
     else if (p.boosting || (p.throttle && p.uphill)) mood = 'grit';
     if (mood !== this.mood) { this.mood = mood; this.head.setTexture(`head-${mood}-${this.suffix}`); }
+
+    if (this.thrown) { this.tumble(dt); return; }
 
     // --- body lean (forward on throttle, back on brake), squash on landing, breathing ---
     const leanTarget = p.crashed ? 0 : p.throttle ? 2.6 : p.brake ? -2.6 : 0;

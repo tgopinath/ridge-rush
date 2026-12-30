@@ -5,7 +5,7 @@ import { TEX_SCALE, HQ } from './textures';
 import { Driver } from './driver';
 import { vehicleTexture, wheelTexture, driverTextures } from './vehicleArt';
 
-export interface DriveInput { gas: boolean; brake: boolean; nitro: boolean; hasFuel: boolean; nitroAvailable: boolean }
+export interface DriveInput { gas: boolean; brake: boolean; nitro: boolean; /** engine output 0..1, 0 = dead */ power: number; nitroAvailable: boolean }
 
 const GROUP = -7; // negative collision group: parts of a vehicle never collide with each other
 const HOVER_HEIGHT = 34;
@@ -43,6 +43,7 @@ export class Vehicle {
   private headOff = { x: 0, y: 0, vx: 0, vy: 0 };
   private lastVel = { x: 0, y: 0 };
   private hoverSpin = 0;
+  private lostWheel = -1;
 
   /** surfaceGrip: the world's ground friction. Matter combines frictions with min(), so tyre grip is
    *  applied here as traction × surface instead, which keeps grippier tyres better on every surface. */
@@ -115,7 +116,7 @@ export class Vehicle {
   /** One fixed physics step worth of driver input. */
   drive(inp: DriveInput, gravity: number): void {
     const m = this.scene.matter, st = this.stats;
-    const throttle = inp.gas && inp.hasFuel;
+    const throttle = inp.gas && inp.power > 0;
     const forward = this.speed;
 
     if (st.hover) this.driveHover(inp, gravity, throttle);
@@ -123,7 +124,7 @@ export class Vehicle {
       this.wheels.forEach((w, i) => {
         const share = (i === 0 ? 1 : st.frontDrive) * (REF_INERTIA / (st.wheelDensity * Math.pow(st.wheelRadius[i], 4)));
         let av = w.angularVelocity;
-        if (throttle && share > 0) av = Math.min(av + st.torque * share, st.maxWheelSpin);
+        if (throttle && share > 0) av = Math.min(av + st.torque * share * inp.power, st.maxWheelSpin);
         else if (inp.brake) av = forward > 0.6 ? av * 0.8 : Math.max(av - st.torque * 0.7 * Math.max(share, 0.3), -st.maxWheelSpin * 0.45);
         else av *= 0.996;
         m.body.setAngularVelocity(w, av);
@@ -139,7 +140,7 @@ export class Vehicle {
     }
     m.body.setAngularVelocity(this.chassis, Phaser.Math.Clamp(cav, -0.13, 0.13));
 
-    this.boosting = inp.nitro && inp.nitroAvailable && inp.hasFuel;
+    this.boosting = inp.nitro && inp.nitroAvailable && inp.power > 0;
     if (this.boosting) {
       const f = this.chassis.mass * 0.001 * gravity * st.nitroPower;
       const a = this.chassis.angle;
@@ -169,7 +170,7 @@ export class Vehicle {
       m.body.setAngularVelocity(body, body.angularVelocity * 0.9 + err * 0.012);
       const power = st.torque / 0.02;
       let thrust = 0;
-      if (throttle) thrust = 0.0006 * power;
+      if (throttle) thrust = 0.0006 * power * inp.power;
       else if (inp.brake) thrust = this.speed > 0.5 ? -0.0009 : -0.0004 * power;
       const f = body.mass * gravity * thrust;
       m.body.applyForce(body, body.position, { x: Math.cos(slope) * f, y: Math.sin(slope) * f });
@@ -217,6 +218,7 @@ export class Vehicle {
     }
     // suspension struts
     s.wheelX.forEach((wx, i) => {
+      if (i === this.lostWheel) return;
       const top = at(wx, -2);
       const w = this.wheels[i].position;
       g.lineStyle(7, 0x3a3d44, 1); g.lineBetween(top.x, top.y, w.x, w.y);
@@ -288,6 +290,22 @@ export class Vehicle {
   exhaust(): { x: number; y: number; angle: number } {
     const p = this.local(this.stats.exhaust.x, this.stats.exhaust.y);
     return { ...p, angle: this.chassis.angle };
+  }
+
+  /** A wheel breaks off and bounces away (tracked vehicles just sag). */
+  loseWheel(i: number): void {
+    if (this.stats.hover || this.stats.tracks || this.lostWheel >= 0) { this.loosen(); return; }
+    this.lostWheel = i;
+    const mine = this.springs.splice(i * 2, 2);
+    for (const c of mine) this.scene.matter.world.removeConstraint(c);
+    const v = this.chassis.velocity;
+    this.scene.matter.body.setVelocity(this.wheels[i], { x: v.x * 1.1 + (i ? 2 : -2), y: Math.min(v.y, 0) - 5 });
+  }
+
+  /** Jolt from a rock or pothole under one wheel. */
+  jolt(i: number, up: number): void {
+    const w = this.wheels[i]; if (!w) return;
+    this.scene.matter.body.setVelocity(w, { x: w.velocity.x * 0.86, y: w.velocity.y - up });
   }
 
   loosen(): void { for (const s of this.springs) s.stiffness *= 0.6; }

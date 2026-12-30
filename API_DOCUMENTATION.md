@@ -15,7 +15,6 @@ The backend is **Firebase**: Auth (email/password + anonymous guest), Cloud Fire
 | `buyWorld` | `{ id }` | `{ ok }` | Not owned; enough coins |
 | `startRun` | `{ vehicleId, worldId }` | `{ runId }` | Vehicle and world owned; stores the server start time |
 | `finishRun` | `{ runId, distance, coins, gems, flips, airTime }` | `{ accepted, reason?, xp, levelUp, best, newRecord, completed[] }` | Run belongs to caller and is still open (only once); `checkRun()` plausibility vs server-measured time; rejected runs grant nothing |
-| `buyFuel` | `{ runId }` | `{ price, refuels, next }` | Race open and yours; ≤ 10 refuels a race; price 150 × (refuels so far + 1), paid from the wallet |
 | `claimDaily` | — | `{ coins, gems, streak }` | Once per UTC day; streak resets after a missed day |
 | `claimMission` | `{ index }` | `{ coins, xp, levelUp }` | Today's mission, finished, not yet claimed |
 

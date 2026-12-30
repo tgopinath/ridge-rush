@@ -13,16 +13,6 @@ export const TERRAIN = {
   keepChunksAhead: 2,
 };
 
-export const FUEL = {
-  idleBurnPerSec: 1.6, // % per second while the engine runs
-  throttleBurnPerSec: 3.2, // extra % per second at full throttle
-  firstCanMetres: 170,
-  canSpacingMetres: 210,
-  canSpacingGrowth: 22, // each later can is this many metres further away
-  lowFuelThreshold: 0.22,
-  stallSeconds: 2.2, // how long the jeep must sit still with an empty tank before game over
-};
-
 export const NITRO = {
   drainPerSec: 34,
   airFillPerSec: 9,

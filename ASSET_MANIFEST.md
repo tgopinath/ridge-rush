@@ -27,7 +27,7 @@ Drawn at boot, mostly at 2× and displayed at 0.5 scale. No image files.
 | `star` | characters | 24 × 24 | orbit the head | Dizzy stars after a crash |
 | `coin-bronze` / `coin-silver` / `coin-gold` | collectibles | 64 × 64 | spin | Coins worth 5 / 25 / 100 |
 | `gem` | collectibles | 64 × 64 | bob, shimmer | Rare collectible |
-| `fuel` | collectibles | 68 × 80 | bob, sway | Fuel can |
+| `rockfall`, `pothole`, `warn-rock`, `warn-pothole` | hazards | drawn in `textures.ts` | static | Road hazards and the warning triangles before them |
 | `puff`, `dot`, `sparkle`, `ring`, `speedline`, `skid` | particles | 32², 16², 24², 80², 90×4, 28×7 | particle systems / pooled decals | Dust, smoke, flames, sparks, pickup bursts, gem flash, nitro speed lines, skid marks |
 | `tree`, `pine`, `bush`, `rock`, `flowers`, `tuft` | terrain | 120×160, 80×160, 84×50, 60×40, 36×32, 28×22 | wind sway (not rocks) | Roadside plants |
 | `sign` | terrain | 80 × 100 | 1 | Distance marker every 100 m |

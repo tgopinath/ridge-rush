@@ -11,8 +11,12 @@ interface Chunk {
   bodies: MatterJS.BodyType[];
   gfx: Phaser.GameObjects.Graphics;
   decor: Phaser.GameObjects.GameObject[];
+  back: Phaser.GameObjects.Graphics; // kerb stones, behind the vehicle
   sway: { img: Phaser.GameObjects.Image; amp: number; phase: number }[];
 }
+
+/** Painted roadside boards: the game's rules, said by the road. */
+const SLOGANS = ['SLOW IS\nSTILL MOVING', 'AXLES DO NOT\nGROW ON TREES', 'BRAKE FIRST\nBRAG LATER', 'NO MECHANIC\nFOR 100 KM', 'BE GENTLE ON\nMY CURVES', 'FLYING IS\nFOR BIRDS', 'HOT HEAD\nHOT ENGINE'];
 
 export const CHUNK_W = TERRAIN.segmentWidth * TERRAIN.segmentsPerChunk;
 
@@ -70,44 +74,50 @@ export class Terrain {
     const p = this.world.palette;
     const g = this.scene.add.graphics().setDepth(2);
     const bottom = TERRAIN.baseY + 2400;
-    g.fillStyle(p.dirt, 1);
-    g.fillPoints([...pts, { x: pts[n].x, y: bottom }, { x: pts[0].x, y: bottom }], true);
-    // soil strata that follow the surface: topsoil, a band of clay, deep earth
-    const band = (depth: number, color: number, alpha = 1) => {
-      g.fillStyle(color, alpha);
+    const top = (x: number) => { const t = Math.max(0, Math.min(n - 1e-6, (x - x0) / sw)), i = Math.floor(t); return pts[i].y + (pts[i + 1].y - pts[i].y) * (t - i); };
+    const band = (depth: number, color: number) => {
+      g.fillStyle(color, 1);
       g.fillPoints([...pts.map((q) => ({ x: q.x, y: q.y + depth })), { x: pts[n].x, y: bottom }, { x: pts[0].x, y: bottom }], true);
     };
-    band(46, p.soilTop);
-    band(70, p.dirt);
-    band(118, p.dirtDark);
-    band(240, p.deep);
-    // the deep earth keeps darkening with depth instead of ending in one flat colour
-    const darker = (c: number, k: number) => { const r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255; return ((r * k) << 16) | ((gg * k) << 8) | (b * k); };
-    band(380, darker(p.deep, 0.86));
-    band(560, darker(p.deep, 0.72));
-    band(820, darker(p.deep, 0.58));
-    // embedded stones and pebbles
+    const darker = (c: number, f: number) => { const r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255; return ((r * f) << 16) | ((gg * f) << 8) | (b * f); };
     const rnd = mulberry32(this.world.seed ^ (index * 7919));
-    for (let k = 0; k < 34; k++) {
-      const s = Math.floor(rnd() * n);
-      const q = pts[s];
-      const depth = 24 + rnd() * 200;
-      const big = rnd() < 0.15;
-      g.fillStyle(depth > 118 ? p.deep : rnd() > 0.5 ? p.dirtDark : p.stone, 0.75);
-      g.fillEllipse(q.x + rnd() * sw, q.y + depth, big ? 16 + rnd() * 12 : 6 + rnd() * 8, big ? 9 + rnd() * 6 : 4 + rnd() * 5);
-      if (big) { g.fillStyle(0xffffff, 0.12); g.fillEllipse(q.x + rnd() * sw - 3, q.y + depth - 3, 6, 3); }
+    // the hillside under the road: flat poster-like slabs of rock
+    band(0, p.dirtDark);
+    band(150, p.deep);
+    band(330, darker(p.deep, 0.8));
+    band(560, darker(p.deep, 0.62));
+    // retaining wall: courses of dressed stone that follow the road
+    const rows = 5, rh = 26;
+    for (let r = 0; r < rows; r++) {
+      let sx = x0 + (r % 2 ? 0 : -24);
+      while (sx < x0 + CHUNK_W) {
+        const w = 40 + rnd() * 34, a = Math.max(x0, sx + 2), b = Math.min(x0 + CHUNK_W, sx + w - 2);
+        if (b - a > 6) {
+          const y1 = 18 + r * rh + 2, y2 = y1 + rh - 5;
+          const tone = rnd(); g.fillStyle(darker(tone < 0.5 ? p.soilTop : tone < 0.88 ? p.dirt : p.stone, 1 - r * 0.07), 1);
+          g.fillPoints([{ x: a + 3, y: top(a) + y1 }, { x: b - 3, y: top(b) + y1 }, { x: b, y: top(b) + y1 + 4 }, { x: b, y: top(b) + y2 - 3 }, { x: b - 4, y: top(b) + y2 }, { x: a + 4, y: top(a) + y2 }, { x: a, y: top(a) + y2 - 3 }, { x: a, y: top(a) + y1 + 4 }], true);
+          g.fillStyle(0xffffff, 0.16); g.fillPoints([{ x: a + 4, y: top(a) + y1 + 2 }, { x: b - 5, y: top(b) + y1 + 2 }, { x: b - 5, y: top(b) + y1 + 5 }, { x: a + 4, y: top(a) + y1 + 5 }], true);
+        }
+        sx += w;
+      }
     }
-    // grass lip with a darker underside and a light top edge
-    g.lineStyle(22, p.lipDark, 1);
-    g.strokePoints(pts.map((q) => ({ x: q.x, y: q.y + 7 })), false);
-    g.lineStyle(14, p.grass, 1);
-    g.strokePoints(pts.map((q) => ({ x: q.x, y: q.y + 2 })), false);
-    g.lineStyle(5, p.grassLight, 1);
-    g.strokePoints(pts.map((q) => ({ x: q.x, y: q.y - 3 })), false);
-    // grass "drips" hanging into the soil
-    g.fillStyle(p.lipDark, 1);
-    for (let k = 0; k < n; k += 2) { const q = pts[k]; g.fillEllipse(q.x + rnd() * sw, q.y + 16, 8 + rnd() * 8, 6 + rnd() * 10); }
-    g.lineStyle(22, p.lipDark, 1); g.lineBetween(pts[n].x, pts[n].y + 7, pts[n].x + 2, pts[n].y + 7);
+    // drain holes in the wall and cracks in the rock
+    for (let q = 0; q < 3; q++) { const hx = x0 + (q + 0.3 + rnd() * 0.4) * (CHUNK_W / 3); g.fillStyle(darker(p.deep, 0.6), 1); g.fillCircle(hx, top(hx) + 84, 8); g.fillStyle(p.lipDark, 0.45); g.fillRect(hx - 3, top(hx) + 88, 6, 34); }
+    // road slab with a painted edge line
+    g.lineStyle(20, p.lipDark, 1);
+    g.strokePoints(pts.map((q) => ({ x: q.x, y: q.y + 9 })), false);
+    g.lineStyle(10, p.grass, 1);
+    g.strokePoints(pts.map((q) => ({ x: q.x, y: q.y + 4 })), false);
+    g.lineStyle(3, p.grassLight, 1);
+    for (let q = 0; q < n; q += 2) g.lineBetween(pts[q].x, pts[q].y + 4, pts[q + 1].x, pts[q + 1].y + 4);
+    // kerb stones along the far side, painted in two colours
+    const k = this.scene.add.graphics().setDepth(1.4);
+    const kerb: [number, number] = this.world.id === 'desert' ? [0xf7e3b8, 0xc23b2a] : this.world.id === 'snow' ? [0xffffff, 0xd8412f] : this.world.id === 'moon' ? [0xe9e2ff, 0x2de0c2] : [0xfff6e0, 0x2a2628];
+    for (let kx = x0 + 10, q = 0; kx < x0 + CHUNK_W - 20; kx += 60, q++) {
+      const a = kx, b = kx + 34, ya = top(a), yb = top(b);
+      k.fillStyle(0x2a1a14, 1); k.fillPoints([{ x: a - 2, y: ya + 4 }, { x: a - 1, y: ya - 21 }, { x: b + 1, y: yb - 21 }, { x: b + 2, y: yb + 4 }], true);
+      k.fillStyle(kerb[q % 2], 1); k.fillPoints([{ x: a, y: ya + 4 }, { x: a + 1, y: ya - 19 }, { x: b - 1, y: yb - 19 }, { x: b, y: yb + 4 }], true);
+    }
 
     // --- decorations (behind the ground line) ---
     const decor: Phaser.GameObjects.GameObject[] = [];
@@ -135,23 +145,29 @@ export class Terrain {
       }
       x += (90 + rnd() * 260) / this.q.decor;
     }
-    // distance signs every 100 m
+    // a milestone every 100 m, and a painted safety board between some of them
     const step = 100 * PX_PER_METRE;
     for (let m = Math.max(1, Math.ceil((x0 - TERRAIN.flatStart) / step)); TERRAIN.flatStart + m * step < x0 + CHUNK_W; m++) {
       const sx = TERRAIN.flatStart + m * step;
       const sy = this.heightAt(sx);
-      decor.push(this.scene.add.image(sx, sy + 8, 'sign').setOrigin(0.5, 1).setScale(0.7 / HQ).setDepth(1));
-      decor.push(this.scene.add.text(sx, sy - 58, `${m * 100} m`, { fontFamily: '"Barlow Condensed", system-ui, sans-serif', fontSize: '19px', color: '#4a3020', fontStyle: '600' }).setResolution(2).setOrigin(0.5).setDepth(1));
+      decor.push(this.scene.add.image(sx, sy + 6, 'milestone').setOrigin(0.5, 1).setScale(0.95 / HQ).setDepth(1.5));
+      decor.push(this.scene.add.text(sx, sy - 30, `${m * 100}`, { fontFamily: '"Overpass", system-ui, sans-serif', fontSize: '21px', color: '#2a1a14', fontStyle: '800' }).setResolution(2).setOrigin(0.5).setDepth(1.51));
+    }
+    for (let m = Math.max(0, Math.ceil((x0 - TERRAIN.flatStart) / step - 0.55)); TERRAIN.flatStart + (m + 0.55) * step < x0 + CHUNK_W; m++) {
+      if (m % 2) continue;
+      const sx = TERRAIN.flatStart + (m + 0.55) * step, sy = this.heightAt(sx);
+      decor.push(this.scene.add.image(sx, sy + 8, 'slogan').setOrigin(0.5, 1).setScale(1 / HQ).setDepth(1.3));
+      decor.push(this.scene.add.text(sx, sy - 105, SLOGANS[(m / 2) % SLOGANS.length], { fontFamily: '"Overpass", system-ui, sans-serif', fontSize: '17px', color: '#2a1a14', fontStyle: '800', align: 'center', lineSpacing: -1 }).setResolution(2).setOrigin(0.5).setDepth(1.31));
     }
 
-    this.chunks.set(index, { index, bodies, gfx: g, decor, sway });
+    this.chunks.set(index, { index, bodies, gfx: g, back: k, decor, sway });
     this.onChunkBuilt?.(index, x0, x0 + CHUNK_W);
   }
 
   private destroy(c: Chunk): void {
     const world = this.scene.matter.world;
     if (world) for (const b of c.bodies) world.remove(b);
-    c.gfx.destroy();
+    c.gfx.destroy(); c.back.destroy();
     for (const d of c.decor) d.destroy();
     this.chunks.delete(c.index);
     this.onChunkRemoved?.(c.index);

@@ -11,7 +11,7 @@ import { groundFn, type CustomTrack } from './customTrack';
 import { decodeCustomTrack, encodeCustomTrack, extractCode } from './trackCode';
 
 export type Shape = WorldDef['shape'];
-export type Rule = 'normal' | 'half-tank' | 'low-gravity' | 'heavy';
+export type Rule = 'normal' | 'fragile' | 'low-gravity' | 'heavy';
 export interface EventRun {
   id: string;            // storage key, e.g. daily-2026-12-16, week-2026-12-14, track-<code>
   kind: 'daily' | 'weekly' | 'track';
@@ -29,11 +29,11 @@ export interface EventRun {
   code?: string;
 }
 
-export const RULES: Record<Rule, { label: string; fuel: number; gravity: number }> = {
-  normal: { label: 'Standard rules', fuel: 1, gravity: 1 },
-  'half-tank': { label: 'Half a tank', fuel: 0.5, gravity: 1 },
-  'low-gravity': { label: 'Low gravity', fuel: 1, gravity: 0.7 },
-  heavy: { label: 'Heavy gravity', fuel: 1, gravity: 1.2 },
+export const RULES: Record<Rule, { label: string; damage: number; gravity: number }> = {
+  normal: { label: 'Standard rules', damage: 1, gravity: 1 },
+  fragile: { label: 'Fragile: double damage', damage: 2, gravity: 1 },
+  'low-gravity': { label: 'Low gravity', damage: 1, gravity: 0.7 },
+  heavy: { label: 'Heavy gravity', damage: 1, gravity: 1.2 },
 };
 
 const dayNum = (key: string) => Math.floor(Date.parse(`${key}T00:00:00Z`) / 86400000);
@@ -42,9 +42,9 @@ const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length) % li
 export function dailyChallenge(now = Date.now()): EventRun {
   const key = dayKey(now), n = dayNum(key);
   const world = pick(WORLDS, hash1(n, 11));
-  const rule = pick<Rule>(['normal', 'normal', 'half-tank', 'low-gravity', 'heavy'], hash1(n, 12));
+  const rule = pick<Rule>(['normal', 'normal', 'fragile', 'low-gravity', 'heavy'], hash1(n, 12));
   const goal = 100 * Math.round(5 + hash1(n, 13) * 7); // 500–1200 m
-  return { id: `daily-${key}`, kind: 'daily', title: 'Daily challenge', worldId: world.id, seed: 100000 + Math.floor(hash1(n, 14) * 900000), shape: world.shape, rule, goals: [rule === 'half-tank' ? Math.round(goal * 0.6 / 100) * 100 : goal] };
+  return { id: `daily-${key}`, kind: 'daily', title: 'Daily challenge', worldId: world.id, seed: 100000 + Math.floor(hash1(n, 14) * 900000), shape: world.shape, rule, goals: [rule === 'fragile' ? Math.round(goal * 0.6 / 100) * 100 : goal] };
 }
 
 /** Weeks start on Monday (UTC). */
@@ -57,7 +57,7 @@ const WEEKLY: { title: string; world: string; rule: Rule; tweak: Partial<Shape> 
   { title: 'Ramp Week', world: 'desert', rule: 'normal', tweak: { ramps: 1.8 } },
   { title: 'Moon Hop', world: 'moon', rule: 'low-gravity', tweak: {} },
   { title: 'Bumpy Roads', world: 'green-hills', rule: 'normal', tweak: { bumps: 2 } },
-  { title: 'Fuel Crisis', world: 'snow', rule: 'half-tank', tweak: {} },
+  { title: 'Glass Axles', world: 'snow', rule: 'fragile', tweak: {} },
   { title: 'Mountain Pass', world: 'green-hills', rule: 'heavy', tweak: { climb: 1.6 } },
 ];
 
@@ -67,7 +67,7 @@ export function weeklyEvent(now = Date.now()): EventRun & { endsAt: number } {
   const world = WORLD_BY_ID[e.world];
   return {
     id: `week-${key}`, kind: 'weekly', title: e.title, worldId: world.id, seed: 500000 + (n % 100000), shape: { ...world.shape, ...e.tweak },
-    rule: e.rule, goals: e.rule === 'half-tank' ? [300, 600, 1000] : [600, 1200, 2000], endsAt: Date.parse(`${key}T00:00:00Z`) + 7 * 86400000,
+    rule: e.rule, goals: e.rule === 'fragile' ? [300, 600, 1000] : [600, 1200, 2000], endsAt: Date.parse(`${key}T00:00:00Z`) + 7 * 86400000,
   };
 }
 

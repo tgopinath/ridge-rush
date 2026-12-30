@@ -105,16 +105,12 @@ export function missionProgress(m: Mission, current: number, run: RunSummary): n
   }
 }
 
-// ------------------------------------------------------------------ distance milestones & refuel
+// ------------------------------------------------------------------ distance milestones
 /** Every 100 m pays a bonus that grows with distance: +10 at 100 m, +20 at 200 m, +30 at 300 m… */
 export const MILESTONE_STEP = 100;
 export const milestoneCoins = (k: number): number => 10 * k;
 /** Total milestone coins for a distance (before the world's coin multiplier). */
 export const milestoneTotal = (distance: number): number => { const n = Math.floor(distance / MILESTONE_STEP); return 5 * n * (n + 1); };
-
-/** Coins to refill the tank mid-race. Each refuel in the same run costs more. */
-export const refuelPrice = (refuelsSoFar: number): number => 150 * (refuelsSoFar + 1);
-export const MAX_REFUELS = 10;
 
 // ------------------------------------------------------------------ run plausibility (anti-cheat)
 /** Fastest believable average speed, m/s, including nitro and downhill (supercar tops out near 42 m/s). */

@@ -103,24 +103,32 @@ const DARK = 0x23242a, GREY = 0x6a7078, STEEL = 0x8a909a;
 
 /** One drawer per vehicle family. Front of the vehicle faces +x. */
 const DRAW: Record<VehicleDef['art'], (p: Pen, c: Paint, v: VehicleDef) => Drawn> = {
+  // starter: a painted three-wheeler, open sides, canvas roof
   jeep(p, c, v) {
-    const [rx, fx] = v.wheelX, sl = v.suspensionLength;
-    p.path([[-24, -12], [-17, -50], [20, -50], [30, -12]], 5, DARK);
-    p.line(2, -50, 5, -12, 3.5, DARK);
-    p.rect(-22, -36, 11, 22, 0x3b2a20, 4);
-    p.glass([[30, -12], [22, -46], [40, -12]], 0.6);
-    p.line(22, -48, 41, -10, 3, DARK);
-    p.rect(-66, -14, 132, 30, c.dark, 8);
-    p.rect(-66, -14, 132, 20, c.base, 8);
-    p.rect(-62, -12, 124, 5, c.light, 2.5);
-    p.rect(30, -20, 36, 12, c.base, 5); p.rect(34, -18, 26, 3, c.light, 1.5);
-    p.rect(-66, 9, 132, 7, c.trim, 4);
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, INK = 0x2a1a14, GOLD = 0xf6b81c, CREAM = 0xfff1d0;
+    // canvas back and roof
+    p.poly([[-60, -14], [-62, -56], [-52, -70], [-24, -72], [-26, -14]], INK);
+    p.poly([[-56, -16], [-58, -55], [-50, -66], [-28, -68], [-30, -16]], GOLD);
+    p.rect(-50, -56, 16, 16, INK, 3); p.rect(-47, -53, 10, 10, 0x6fa9ad, 2);
+    p.rect(-38, -34, 12, 24, 0x7a2f2a, 4); // seat back
+    p.line(-26, -68, -26, -14, 3, INK); p.line(24, -68, 44, -16, 4, INK);
+    p.glass([[27, -64], [22, -64], [41, -16], [46, -16]], 0.5);
+    p.poly([[-54, -66], [-46, -74], [22, -74], [34, -68], [30, -62], [-54, -62]], INK);
+    p.poly([[-48, -68], [-43, -72], [20, -72], [28, -68]], GOLD);
+    for (let i = 0; i < 9; i++) p.poly([[-50 + i * 9, -62], [-41 + i * 9, -62], [-45.5 + i * 9, -56]], i % 2 ? CREAM : 0xd8412f); // fringe
+    // body: high tail, low step, nose curving down to the front wheel
+    p.poly([[-68, -16], [-22, -16], [-14, 2], [18, 2], [28, -18], [48, -18], [62, -8], [68, 8], [66, 16], [-68, 16]], INK);
+    p.poly([[-65, -13], [-24, -13], [-16, 5], [20, 5], [30, -15], [47, -15], [59, -6], [65, 8], [63, 13], [-65, 13]], c.base);
+    p.poly([[-65, 5], [64, 5], [63, 13], [-65, 13]], c.dark);
+    p.rect(-62, -11, 38, 3, c.light, 1.5); p.line(32, -13, 46, -13, 2.5, c.light);
+    p.rect(-64, 4, 128, 2.5, GOLD);
+    for (let i = 0; i < 4; i++) { p.circle(-56 + i * 9, -2, 3.2, CREAM); p.circle(-56 + i * 9, -2, 1.5, 0xd8412f); } // painted flowers
     p.arch(rx, sl - 2, v.wheelRadius[0] + 3); p.arch(fx, sl - 2, v.wheelRadius[1] + 3);
-    p.rect(62, 2, 10, 10, 0x3a3d44, 3); p.path([[68, -10], [73, -6], [73, 10]], 2.5, STEEL);
-    p.light(64, -6); p.tail(-68, -10);
-    p.circle(-68, -20, 11, 0x1b1c20); p.circle(-68, -20, 4, 0x9aa0a8);
+    p.light(62, -6, 4.5); p.tail(-70, -8);
+    p.path([[34, -20], [28, -28], [24, -28]], 3, INK); // handlebar
+    p.circle(47, -24, 4, 0xc9cfd6); p.line(46, -20, 46, -16, 2, INK); // mirror
     p.rect(-78, 10, 12, 4, GREY, 1.5);
-    return { body: { x: -66, y: -14, w: 132, h: 30 }, decal: { x: -36, y: -1, s: 1 } };
+    return { body: { x: -65, y: -13, w: 44, h: 18 }, decal: { x: 44, y: -4, s: 0.7 } };
   },
   monster(p, c, v) {
     const [rx, fx] = v.wheelX, sl = v.suspensionLength;
@@ -425,20 +433,20 @@ export function driverTextures(scene: Phaser.Scene, helmetId: string, jacketId: 
   g.fillStyle(jd, 1); g.fillRoundedRect(0, 4, 40, 16, 8);
   g.fillStyle(jc, 1); g.fillRoundedRect(0, 4, 36, 11, 6);
   g.fillStyle(0xffffff, 1); g.fillRoundedRect(34, 3, 8, 18, 3);
-  g.fillStyle(0xf2c39b, 1); g.fillCircle(48, 12, 9);
-  g.fillStyle(0xd9a37a, 1); g.fillCircle(51, 15, 4);
+  g.fillStyle(0xb97a50, 1); g.fillCircle(48, 12, 9);
+  g.fillStyle(0x99603b, 1); g.fillCircle(51, 15, 4);
   g.generateTexture(`driver-arm-${suffix}`, 58 * HQ, 24 * HQ);
   // heads: one per expression
   for (const mood of ['calm', 'grit', 'wow', 'happy', 'dizzy'] as const) {
     g.clear(); g.scaleCanvas(HQ, HQ);
-    g.fillStyle(0xf2c39b, 1); g.fillCircle(34, 38, 23);
-    g.fillStyle(0xe6ad84, 1); g.fillCircle(20, 46, 7);
+    g.fillStyle(0xb97a50, 1); g.fillCircle(34, 38, 23);
+    g.fillStyle(0xa2673f, 1); g.fillCircle(20, 46, 7);
     g.fillStyle(0xf28c7a, 0.5); g.fillCircle(46, 48, 5);
     g.fillStyle(hc, 1); g.slice(34, 36, 27, Math.PI * 0.95, Math.PI * 2.05, false); g.fillPath();
     g.fillStyle(shade(hc, 0.35), 1); g.slice(30, 30, 18, Math.PI * 1.15, Math.PI * 1.55, false); g.fillPath();
     g.fillStyle(hb, 1); g.fillRect(7, 31, 54, 6);
     g.fillStyle(0xffffff, 1); g.fillCircle(16, 26, 4);
-    g.fillStyle(0xf2c39b, 1); g.fillCircle(12, 40, 5);
+    g.fillStyle(0xb97a50, 1); g.fillCircle(12, 40, 5);
     // goggles
     g.fillStyle(0x23242a, 1); g.fillRoundedRect(32, 33, 30, 13, 6);
     g.fillStyle(0xcfefff, 1); g.fillRoundedRect(35, 35, 11, 9, 4); g.fillRoundedRect(48, 35, 11, 9, 4);
@@ -454,6 +462,7 @@ export function driverTextures(scene: Phaser.Scene, helmetId: string, jacketId: 
       g.lineStyle(2, 0x1d2a3a, 1); g.lineBetween(38, 37, 44, 43); g.lineBetween(44, 37, 38, 43); g.lineBetween(51, 37, 57, 43); g.lineBetween(57, 37, 51, 43);
       g.lineStyle(2.5, 0x7a3b20, 1); g.beginPath(); g.moveTo(40, 55); g.lineTo(44, 52); g.lineTo(48, 55); g.lineTo(52, 52); g.lineTo(56, 55); g.strokePath();
     }
+    g.fillStyle(0x2a1a14, 1); g.fillTriangle(48, 46, 34, 52, 47, 51); g.fillTriangle(48, 46, 62, 52, 49, 51); // moustache
     g.fillStyle(0xffffff, 0.7); g.fillRect(37, 36, 3, 2);
     g.generateTexture(`head-${mood}-${suffix}`, 68 * HQ, 66 * HQ);
   }

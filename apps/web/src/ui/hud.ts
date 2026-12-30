@@ -7,6 +7,7 @@ import { audio } from '../game/audio';
 import { saveSettings, type Quality } from '../game/settings';
 import { WORLD_BY_ID } from '@shared/configs/worlds';
 import type { BankResult } from '../game/profile';
+import { DAMAGE, PARTS, type Part } from '../game/damage';
 
 /**
  * DOM HUD layered over the canvas. It only reads `hud` (written by the game each frame) and
@@ -18,56 +19,51 @@ const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => r
 
 const ICON = {
   pause: '<svg viewBox="0 0 24 24" width="26" height="26"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
-  fuel: '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 4h9a1 1 0 0 1 1 1v15H4V5a1 1 0 0 1 1-1Zm1 2v5h7V6H6Zm10 3 3 3v6a1.5 1.5 0 0 1-3 0v-4h-1V9h1Z" fill="currentColor"/></svg>',
+  engine: '<svg viewBox="0 0 24 24"><path d="M4 10h3l2-3h6v3h2l2 2v5h-2v2h-5l-2-2H9v-2H7v2H4zM9 4h7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  axle: '<svg viewBox="0 0 24 24"><path d="M4 6v12M8 6v12M16 6v12M20 6v12M8 12h8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  tyres: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="3.6"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>',
   edit: '<svg viewBox="0 0 24 24" width="24" height="24"><path d="m4 16.5 10.6-10.6 3.5 3.5L7.5 20H4v-3.5Zm12-12 1.4-1.4a1.5 1.5 0 0 1 2.1 0l1.4 1.4a1.5 1.5 0 0 1 0 2.1L19.5 8 16 4.5Z" fill="currentColor"/></svg>',
   coin: '<span class="coin-ico"></span>',
   gem: '<span class="gem-ico"></span>',
 };
 
-function gauge(id: string, label: string, ticks: number): string {
-  let marks = '';
-  for (let i = 0; i <= ticks; i++) {
-    const a = (-120 + (240 * i) / ticks) * (Math.PI / 180);
-    const r1 = 40, r2 = i % 2 === 0 ? 33 : 36;
-    marks += `<line x1="${50 + Math.sin(a) * r1}" y1="${54 - Math.cos(a) * r1}" x2="${50 + Math.sin(a) * r2}" y2="${54 - Math.cos(a) * r2}"/>`;
-  }
-  return `<div class="gauge" id="${id}" role="img" aria-label="${label}">
-    <svg viewBox="0 0 100 80">
-      <path class="g-track" d="M ${50 - 40 * Math.sin(Math.PI * 2 / 3)} ${54 + 40 * 0.5} A 40 40 0 1 1 ${50 + 40 * Math.sin(Math.PI * 2 / 3)} ${54 + 40 * 0.5}"/>
-      <path class="g-fill" pathLength="100" d="M ${50 - 40 * Math.sin(Math.PI * 2 / 3)} ${54 + 40 * 0.5} A 40 40 0 1 1 ${50 + 40 * Math.sin(Math.PI * 2 / 3)} ${54 + 40 * 0.5}"/>
-      <g class="g-ticks">${marks}</g>
-      <g class="g-needle"><polygon points="48,54 52,54 50.6,20 49.4,20"/></g>
-      <circle cx="50" cy="54" r="5" class="g-hub"/>
-      <text x="50" y="74" class="g-label">${label}</text>
-    </svg></div>`;
-}
+/** A vehicle part on the condition board: a ring that drains and changes colour as the part wears. */
+const part = (id: Part, label: string) => `<div class="part" id="p-${id}" role="meter" aria-label="${label} condition" aria-valuemin="0" aria-valuemax="100"><span class="ring">${ICON[id]}</span><em>${label}</em></div>`;
+
+/** What the driver did wrong, shown after the run. */
+const TIPS: Record<string, string> = {
+  'Engine blown': 'Lift off the gas now and then, and save the nitro for climbs.',
+  'Axle snapped': 'Slow down before crests and land on both wheels.',
+  'Tyre burst': 'Brake for the warning signs. Rocks are safe below 35 km/h.',
+  crash: 'Slow down before the crest and keep the wheels under you.',
+};
 
 export function mountHud(root: HTMLElement, actions: HudActions): void {
   root.innerHTML = `
   <div class="hud-top">
-    <div class="panel stats">
-      <div class="fuel-row">
-        <span class="fuel-ico">${ICON.fuel}</span>
-        <div class="fuel-bar" role="meter" aria-label="Fuel" aria-valuemin="0" aria-valuemax="100"><div class="fuel-fill"></div></div>
-      </div>
-      <button class="refuel-btn" id="btn-refuel" hidden aria-label="Refuel"><span>Refuel</span><span class="coin-ico"></span><b id="h-refuel">150</b></button>
-      <div class="counters">
-        <span class="ctr">${ICON.coin}<b id="h-coins">0</b></span>
-        <span class="ctr">${ICON.gem}<b id="h-gems">0</b></span>
-      </div>
-      <div class="dist"><b id="h-dist">0</b><small> m</small> <span class="best">best <span id="h-best">0</span> m</span></div>
+    <div class="left-board">
+      <div class="stone" aria-label="Distance"><span class="cap"><small>BEST</small> <b id="h-best">0</b></span><b id="h-dist">0</b><small>metres</small></div>
+      <div class="purse"><span class="ctr">${ICON.coin}<b id="h-coins">0</b></span><span class="ctr">${ICON.gem}<b id="h-gems">0</b></span></div>
     </div>
-    <button class="icon-btn edit-btn" id="btn-edit" data-act="editor" aria-label="Back to the track editor" hidden>${ICON.edit}</button>
-    <button class="icon-btn" id="btn-pause" aria-label="Pause">${ICON.pause}</button>
+    <div class="board" aria-label="Vehicle condition">
+      <div class="parts">${part('engine', 'Engine')}${part('axle', 'Axle')}${part('tyres', 'Tyres')}</div>
+      <div class="heat" id="heat" role="meter" aria-label="Engine heat" aria-valuemin="0" aria-valuemax="100"><span>HEAT</span><div class="heat-bar"><i></i></div></div>
+    </div>
+    <div class="top-btns">
+      <button class="icon-btn edit-btn" id="btn-edit" data-act="editor" aria-label="Back to the track editor" hidden>${ICON.edit}</button>
+      <button class="icon-btn" id="btn-pause" aria-label="Pause">${ICON.pause}</button>
+    </div>
   </div>
-  <div class="low-fuel" id="low-fuel">LOW FUEL</div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="hud-bottom">
-    <button class="pedal brake" id="pedal-brake" aria-label="Brake"><span class="pedal-face"><i></i><i></i><i></i></span><em>BRAKE</em></button>
-    <div class="gauges">${gauge('g-rpm', 'RPM', 8)}${gauge('g-boost', 'BOOST', 6)}<div class="speed"><b id="h-speed">0</b> km/h</div></div>
+    <button class="sign stop" id="pedal-brake" aria-label="Brake"><span>STOP</span></button>
+    <div class="limit" id="limit" aria-label="Speed"><b id="h-speed">0</b><small>km/h</small><em>SLOW DOWN</em></div>
     <div class="right-pedals">
-      <button class="nitro-btn" id="btn-nitro" aria-label="Nitro boost"><span>N₂O</span></button>
-      <button class="pedal gas" id="pedal-gas" aria-label="Gas"><span class="pedal-face"><i></i><i></i><i></i><i></i></span><em>GAS</em></button>
+      <button class="nitro-btn" id="btn-nitro" aria-label="Nitro boost"><svg viewBox="0 0 100 90" aria-hidden="true">
+        <defs><clipPath id="nclip"><rect id="n-fill" x="0" y="0" width="100" height="90"/></clipPath></defs>
+        <path class="n-edge" d="M50 7 94 83H6Z"/><path class="n-back" d="M50 21 82 76H18Z"/><path class="n-level" clip-path="url(#nclip)" d="M50 21 82 76H18Z"/>
+        <path class="n-icon" d="M50 34c2 9 12 13 12 24a12 12 0 0 1-24 0c0-6 4-8 5-13 3 2 4 4 4 7 3-4 4-10 3-18Z"/></svg></button>
+      <button class="sign go" id="pedal-gas" aria-label="Gas"><span>GO</span></button>
     </div>
   </div>
   <div class="overlay" id="ov-pause" hidden>
@@ -78,12 +74,13 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
       <button class="btn" data-act="editor" hidden>Back to editor</button>
       <button class="btn" data-act="settings">Settings</button>
       <button class="btn" data-act="menu">Quit to menu</button>
-      <p class="keys">Keys: → / D gas · ← / A brake · Space nitro · F refuel · P pause · R restart</p>
+      <p class="keys">Keys: → / D gas · ← / A brake · Space nitro · P pause · R restart</p>
     </div>
   </div>
   <div class="overlay" id="ov-over" hidden>
     <div class="card over">
       <p class="reason" id="o-reason"></p>
+      <p class="tip" id="o-tip"></p>
       <div class="record" id="o-record" hidden>NEW RECORD!</div>
       <div class="big"><b id="o-dist">0</b> m</div>
       <div class="grid">
@@ -138,8 +135,6 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   hold($('#pedal-gas', root), 'gas');
   hold($('#pedal-brake', root), 'brake');
   hold($('#btn-nitro', root), 'nitro');
-  $('#btn-refuel', root).addEventListener('click', () => bus.emit('refuel'));
-  window.addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && !$('#btn-refuel', root).hidden) bus.emit('refuel'); });
 
   const ovPause = $('#ov-pause', root), ovOver = $('#ov-over', root);
   $('#btn-pause', root).addEventListener('click', () => togglePause());
@@ -219,7 +214,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   bus.on('gameover', (r: RunResult) => {
     last = r;
     releaseAll();
-    $('#o-reason', root).textContent = r.reason === 'finished' ? `Finished in ${r.time?.toFixed(1)} s!` : r.reason === 'driver-down' ? 'Driver down!' : 'Out of fuel!';
+    $('#o-reason', root).textContent = r.reason === 'finished' ? `Finished in ${r.time?.toFixed(1)} s!` : r.reason === 'breakdown' ? `Breakdown: ${(r.failure ?? 'vehicle wrecked').toLowerCase()}` : r.failure ? `Fatal crash: ${r.failure.toLowerCase()}` : 'Fatal crash';
     $('#o-dist', root).textContent = String(r.distance);
     $('#o-coins', root).textContent = r.coins.toLocaleString();
     $('#o-gems', root).textContent = String(r.gems);
@@ -229,6 +224,8 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     $('#o-world', root).textContent = WORLD_BY_ID[r.worldId]?.name ?? '';
     const banked = $('#o-banked', root); banked.textContent = 'Saving…'; banked.className = 'banked';
     $('#o-record', root).hidden = !r.newRecord;
+    $('#o-tip', root).textContent = r.reason === 'finished' ? '' : TIPS[r.failure ?? 'crash'] ?? '';
+    ovOver.classList.toggle('good', r.reason === 'finished');
     ovOver.hidden = false;
     $<HTMLButtonElement>('[data-act="restart"]', ovOver).focus();
   });
@@ -264,32 +261,34 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
 
   // ---- per-frame HUD paint (only touches the DOM when a value changes) ----
   const el = {
-    fill: $('.fuel-fill', root), bar: $('.fuel-bar', root), coins: $('#h-coins', root), gems: $('#h-gems', root),
-    dist: $('#h-dist', root), best: $('#h-best', root), low: $('#low-fuel', root), speed: $('#h-speed', root),
-    rpmNeedle: $('#g-rpm .g-needle', root), rpmFill: $('#g-rpm .g-fill', root),
-    boostNeedle: $('#g-boost .g-needle', root), boostFill: $('#g-boost .g-fill', root), boostG: $('#g-boost', root),
-    nitro: $('#btn-nitro', root), refuel: $<HTMLButtonElement>('#btn-refuel', root), refuelPrice: $('#h-refuel', root),
+    coins: $('#h-coins', root), gems: $('#h-gems', root),
+    dist: $('#h-dist', root), best: $('#h-best', root), speed: $('#h-speed', root), limit: $('#limit', root),
+    heat: $('#heat', root), heatFill: $('#heat i', root), nitro: $('#btn-nitro', root), nFill: root.querySelector('#n-fill') as SVGRectElement,
+    parts: Object.fromEntries(PARTS.map((id) => [id, $(`#p-${id}`, root)])) as Record<Part, HTMLElement>,
   };
   const prev: Record<string, string | number | boolean> = {};
   const set = (k: string, v: string | number | boolean, fn: () => void) => { if (prev[k] !== v) { prev[k] = v; fn(); } };
   const frame = () => {
-    const fuelPct = Math.round(hud.fuel * 1000) / 10;
-    set('fuel', fuelPct, () => { el.fill.style.transform = `scaleX(${hud.fuel})`; el.bar.setAttribute('aria-valuenow', String(Math.round(fuelPct))); });
-    set('low', hud.lowFuel, () => { el.bar.classList.toggle('low', hud.lowFuel); el.low.classList.toggle('on', hud.lowFuel && hud.fuel > 0); });
+    for (const id of PARTS) {
+      const v = Math.round(hud[id] * 100);
+      set(id, v, () => {
+        const n = el.parts[id];
+        if (v < (n.dataset.v ? Number(n.dataset.v) - 3 : 100) && v < 100) { n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit'); }
+        n.dataset.v = String(v); n.style.setProperty('--v', String(v)); n.setAttribute('aria-valuenow', String(v));
+        n.classList.toggle('worn', v < 70 && v >= DAMAGE.failing * 100); n.classList.toggle('bad', v < DAMAGE.failing * 100);
+      });
+    }
+    const heat = Math.round(hud.heat * 100);
+    set('heat', heat, () => { el.heatFill.style.transform = `scaleX(${heat / 100})`; el.heat.classList.toggle('hot', heat > 75); el.heat.setAttribute('aria-valuenow', String(heat)); });
+    set('slow', hud.slowDown, () => { el.limit.classList.toggle('slow', hud.slowDown); });
     set('coins', hud.coins, () => { el.coins.textContent = hud.coins.toLocaleString(); bump(el.coins); });
     set('gems', hud.gems, () => { el.gems.textContent = String(hud.gems); bump(el.gems); });
     set('dist', hud.distance, () => { el.dist.textContent = String(hud.distance); });
     set('best', hud.best, () => { el.best.textContent = String(hud.best); });
     set('speed', hud.speedKmh, () => { el.speed.textContent = String(hud.speedKmh); });
-    const rpm = Math.round(hud.rpm * 200) / 200;
-    set('rpm', rpm, () => { el.rpmNeedle.style.transform = `rotate(${-120 + rpm * 240}deg)`; el.rpmFill.style.strokeDashoffset = String(100 - rpm * 100); el.rpmFill.classList.toggle('red', rpm > 0.85); });
     const boost = Math.round(hud.boost * 200) / 200;
-    set('boost', boost, () => { el.boostNeedle.style.transform = `rotate(${-120 + boost * 240}deg)`; el.boostFill.style.strokeDashoffset = String(100 - boost * 100); el.nitro.classList.toggle('empty', boost <= 0); });
-    set('boosting', hud.boosting, () => { el.boostG.classList.toggle('active', hud.boosting); });
-    set('showRefuel', hud.showRefuel, () => { el.refuel.hidden = !hud.showRefuel; });
-    set('refuelPrice', hud.refuelPrice, () => { el.refuelPrice.textContent = hud.refuelPrice.toLocaleString(); });
-    set('canRefuel', hud.canRefuel, () => { el.refuel.classList.toggle('cant', !hud.canRefuel); el.refuel.setAttribute('aria-label', hud.canRefuel ? `Refuel for ${hud.refuelPrice} coins` : 'Not enough coins to refuel'); });
-    set('empty', hud.fuel <= 0, () => { el.refuel.classList.toggle('urgent', hud.fuel <= 0); });
+    set('boost', boost, () => { el.nFill.setAttribute('y', String(76 - boost * 55)); el.nitro.classList.toggle('empty', boost <= 0); });
+    set('boosting', hud.boosting, () => { el.nitro.classList.toggle('active', hud.boosting); });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

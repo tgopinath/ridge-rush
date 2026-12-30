@@ -71,15 +71,6 @@ await step('honest run is accepted and rewarded', async () => {
 await step('same run cannot be submitted twice', async () => {
   await rejects(call('finishRun', { runId: firstRun, distance: 520, coins: 5200, gems: 1, flips: 1, airTime: 3.5 }), /already submitted/);
 });
-await step('refuel with coins: price rises, needs an open race', async () => {
-  await rejects(call('buyFuel', { runId: firstRun }), /No race in progress/);
-  const before = (await doc('users', uid)).coins;
-  const { runId } = await call('startRun', { vehicleId: 'starter-jeep', worldId: 'green-hills' });
-  const a = await call('buyFuel', { runId }); assert.equal(a.price, 150); assert.equal(a.next, 300);
-  const b = await call('buyFuel', { runId }); assert.equal(b.price, 300);
-  assert.equal((await doc('users', uid)).coins, before - 450);
-  assert.equal((await doc('raceResults', runId)).refuels, 2);
-});
 await step('impossible distance is rejected with no reward', async () => {
   const before = (await doc('users', uid)).coins;
   const { runId } = await call('startRun', { vehicleId: 'starter-jeep', worldId: 'green-hills' });

@@ -18,7 +18,7 @@ Pack download: `https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip` (
 ## Original assets (made for this project)
 
 - **All artwork** (jeep, wheels, driver rig and 5 expressions, pickups, terrain, plants, sun, birds, clouds, particles) is drawn in code in `apps/web/src/game/textures.ts`.
-- **Synthesised audio** in `apps/web/src/game/audio.ts`: engine (idle → rev, follows RPM and throttle), intake, skid, nitro hiss and whoosh, wind, birdsong, coins (pitch by coin type), gem, fuel glug, jump, low-fuel beep, flip / new-record / game-over jingles, plus two procedural music tracks ("drive" and "menu").
+- **Synthesised audio** in `apps/web/src/game/audio.ts`: engine (idle → rev, follows RPM and throttle), intake, skid, nitro hiss and whoosh, wind, birdsong, coins (pitch by coin type), gem, checkpoint chime, jump, damage warning beep, flip / new-record / game-over jingles, plus two procedural music tracks ("drive" and "menu").
 - Every CC0 clip also has a synthesised fallback, used if a browser can't decode OGG.
 
 ## Sources tried that didn't work for automated download (2026-12-02)

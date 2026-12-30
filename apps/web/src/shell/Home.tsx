@@ -46,7 +46,7 @@ export function Home({ onPlay, go, openAccount, notify }: { onPlay: (ev?: EventR
           <VehicleView v={v} c={customOf(v.id)} width={Math.min(300, Math.max(170, vh * 0.42))} />
           <div className="featured-name">{v.name}</div>
         </div>
-        <button className="btn play" onClick={() => onPlay()}>PLAY</button>
+        <button className="btn play" onClick={() => onPlay()}>Start the ride</button>
       </section>
       <section className="pcard world-mini" onClick={() => go('worlds')} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && go('worlds')} aria-label={`World: ${w.name}. Change world`}>
         <WorldArt w={w} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankTrack, heightFn, validateTrack, DEFAULT_VEHICLE, RAMP, BUMP, type CustomTrack, type TrackItem } from '../customTrack';
+import { blankTrack, heightFn, validateTrack, RAMP, BUMP, type CustomTrack, type TrackItem } from '../customTrack';
 
 const flat = (len: number, items: TrackItem[] = []): CustomTrack => ({ name: 't', worldId: 'green-hills', smooth: 0.8, points: [{ x: 0, y: 0 }, { x: len, y: 0 }], items });
 const errors = (t: CustomTrack) => validateTrack(t).issues.filter((i) => i.level === 'error').map((i) => i.msg);
@@ -46,7 +46,7 @@ describe('track validation', () => {
     const step: CustomTrack = { ...flat(0), smooth: 0, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 51, y: 1 }, { x: 150, y: 1 }], items: [{ kind: 'finish', x: 140 }] };
     expect(errors(step)).toEqual([]);
     // 20 m up at about 48°: climbable but noted
-    const long: CustomTrack = { ...flat(0), smooth: 0, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 68, y: 20 }, { x: 150, y: 20 }], items: [{ kind: 'fuel', x: 80 }, { kind: 'finish', x: 140 }] };
+    const long: CustomTrack = { ...flat(0), smooth: 0, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 68, y: 20 }, { x: 150, y: 20 }], items: [{ kind: 'finish', x: 140 }] };
     expect(errors(long)).toEqual([]);
     expect(warns(long).some((m) => /Long steep climb/.test(m))).toBe(true);
   });
@@ -63,21 +63,12 @@ describe('track validation', () => {
     expect(errors(stacked).some((m) => /Too steep/.test(m))).toBe(true);
   });
 
-  it('checks fuel between refills, counting climbs', () => {
-    const far = DEFAULT_VEHICLE.tankRange + 60;
-    expect(errors(flat(far + 20, [{ kind: 'finish', x: far }])).some((m) => /Fuel runs out between 0 m and/.test(m))).toBe(true);
-    // a can halfway fixes it, so does a checkpoint
-    expect(errors(flat(far + 20, [{ kind: 'fuel', x: far / 2 }, { kind: 'finish', x: far }]))).toEqual([]);
-    expect(errors(flat(far + 20, [{ kind: 'checkpoint', x: far / 2 }, { kind: 'finish', x: far }]))).toEqual([]);
-    // the same distance is fine on the flat but not with a big climb in it
-    const d = DEFAULT_VEHICLE.tankRange - 40;
-    expect(errors(flat(d + 20, [{ kind: 'finish', x: d }]))).toEqual([]);
-    const hilly: CustomTrack = { ...flat(0), points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: d, y: 50 }, { x: d + 20, y: 50 }], items: [{ kind: 'finish', x: d }] };
-    expect(errors(hilly).some((m) => /Fuel runs out/.test(m))).toBe(true);
+  it('has no fuel limit: a long flat track is fine', () => {
+    expect(errors(flat(2020, [{ kind: 'finish', x: 2000 }]))).toEqual([]);
   });
 
   it('notes items placed after the finish', () => {
-    const t = flat(300, [{ kind: 'finish', x: 100 }, { kind: 'gold', x: 200 }, { kind: 'fuel', x: 250 }]);
+    const t = flat(300, [{ kind: 'finish', x: 100 }, { kind: 'gold', x: 200 }, { kind: 'rock', x: 250 }]);
     expect(errors(t)).toEqual([]);
     expect(warns(t)).toEqual([expect.stringMatching(/2 items after the finish/)]);
   });

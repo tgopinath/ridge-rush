@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, us
 import { createPortal } from 'react-dom';
 import { WORLDS, WORLD_BY_ID } from '@shared/configs/worlds';
 import {
-  BUMP, COIN_ROW, ITEM_INFO, LIMITS, RAMP, blankTrack, heightFn, normalizeTrack, sampleGenerated, standardFuelSpots, trackEnd, validateTrack,
+  BUMP, COIN_ROW, ITEM_INFO, LIMITS, RAMP, blankTrack, heightFn, normalizeTrack, sampleGenerated, trackEnd, validateTrack,
   type CustomTrack, type ItemKind, type TrackItem,
 } from '../game/customTrack';
 import { encodeCustomTrack } from '../game/trackCode';
@@ -15,23 +15,23 @@ type Sel = { type: 'point' | 'item'; i: number } | null;
 interface View { x: number; ym: number; s: number }
 interface Hist { track: CustomTrack; past: CustomTrack[]; future: CustomTrack[] }
 
-const TOOLS: Tool[] = ['ground', 'bronze', 'silver', 'gold', 'gem', 'fuel', 'ramp', 'bump', 'checkpoint', 'finish'];
-const TOOL_LABEL: Record<Tool, string> = { ground: 'Ground', bronze: 'Bronze', silver: 'Silver', gold: 'Gold', gem: 'Gem', fuel: 'Fuel', ramp: 'Ramp', bump: 'Bump', checkpoint: 'Checkpoint', finish: 'Finish' };
+const TOOLS: Tool[] = ['ground', 'bronze', 'silver', 'gold', 'gem', 'rock', 'ramp', 'bump', 'checkpoint', 'finish'];
+const TOOL_LABEL: Record<Tool, string> = { ground: 'Ground', bronze: 'Bronze', silver: 'Silver', gold: 'Gold', gem: 'Gem', fuel: '', rock: 'Rocks', ramp: 'Ramp', bump: 'Bump', checkpoint: 'Checkpoint', finish: 'Finish' };
 const COIN_COLOR = { bronze: '#e08a4a', silver: '#e8eef5', gold: '#ffd23a' } as const;
 const HIT = 24; // px: finger-sized grab radius
 const MAX_HISTORY = 120;
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Item icon height above the ground, metres. */
-const ITEM_LIFT: Record<ItemKind, number> = { bronze: 1.7, silver: 1.7, gold: 1.7, gem: 3.3, fuel: 1.3, ramp: 0, bump: 0, checkpoint: 4.6, finish: 6.6 };
+const ITEM_LIFT: Record<ItemKind, number> = { bronze: 1.7, silver: 1.7, gold: 1.7, gem: 3.3, fuel: 0, rock: 0.6, ramp: 0, bump: 0, checkpoint: 4.6, finish: 6.6 };
 
-/** Slider (old-style) track → editable copy: 1 km of sampled ground, standard fuel cans and a finish. */
+/** Slider (old-style) track → editable copy: 1 km of sampled ground, and a finish. */
 export function sliderToTrack(ev: EventRun): CustomTrack {
   const len = 1000;
   return normalizeTrack({
     name: `Copy of ${ev.code ?? 'track'}`.slice(0, LIMITS.maxName), worldId: ev.worldId, smooth: 1,
     points: sampleGenerated({ seed: ev.seed, shape: ev.shape }, len, 10),
-    items: [...standardFuelSpots(len).map((x) => ({ kind: 'fuel' as const, x: Math.round(x) })), { kind: 'finish', x: len }],
+    items: [{ kind: 'finish', x: len }],
   });
 }
 
@@ -404,7 +404,7 @@ export function TrackEditor({ initial, onClose, onPlay, notify }: {
 
       {sheet === 'issues' && (
         <Sheet title="Track check" onClose={() => setSheet(null)}>
-          <p>Checked for the starting vehicle (Ridge Runner, no upgrades): can it climb every slope, does the fuel last, and is there a finish.</p>
+          <p>Checked for the starting vehicle (Ghat Rickshaw, no upgrades): can it climb every slope, and is there a finish.</p>
           {check.issues.length === 0 && <p className="ed-ok">All good. The finish can be reached.</p>}
           <ul className="ed-issues">
             {check.issues.map((is, k) => (
@@ -461,7 +461,7 @@ function EditorMenu({ track, id, ok, onChange, onOpen, notify, onClose }: {
     setPaste('');
   };
   const generate = () => {
-    onChange({ ...track, smooth: 1, points: sampleGenerated({ seed: gen.seed, shape: gen.shape }, 600, 10), items: [...standardFuelSpots(600).map((x) => ({ kind: 'fuel' as const, x: Math.round(x) })), { kind: 'finish', x: 600 }] });
+    onChange({ ...track, smooth: 1, points: sampleGenerated({ seed: gen.seed, shape: gen.shape }, 600, 10), items: [{ kind: 'finish', x: 600 }] });
     notify('New hills generated. Undo brings back the old ground.');
     onClose();
   };
@@ -541,7 +541,7 @@ function ToolIcon({ t }: { t: Tool }) {
   if (t === 'gem') return <i className="ico-gem ed-gem" aria-hidden />;
   const paths: Record<string, string> = {
     ground: 'M3 18c3-6 5-9 8-6s5-5 10-6',
-    fuel: 'M6 4h8v16H6zM14 8l3 3v6a1.5 1.5 0 0 0 3 0V9',
+    rock: 'M3 19l3-7 5-3 3 4 4-1 3 7z',
     ramp: 'M3 18h13l3-7L3 18',
     bump: 'M3 18c4 0 5-6 9-6s5 6 9 6',
     checkpoint: 'M6 21V4m0 1h11l-3 4 3 4H6',
@@ -565,9 +565,9 @@ function drawItem(ctx: CanvasRenderingContext2D, kind: ItemKind, x: number, y: n
     ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
     return;
   }
-  if (kind === 'fuel') {
-    ctx.fillStyle = '#e8463a'; ctx.fillRect(x - 7, y - 10, 14, 20); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.strokeRect(x - 7, y - 10, 14, 20);
-    ctx.fillStyle = '#fff'; ctx.font = '700 9px system-ui, sans-serif'; ctx.fillText('F', x, y + 4);
+  if (kind === 'rock') {
+    ctx.fillStyle = '#a89a88'; ctx.beginPath(); ctx.moveTo(x - 11, groundSy); ctx.lineTo(x - 7, groundSy - 9); ctx.lineTo(x, groundSy - 13); ctx.lineTo(x + 8, groundSy - 7); ctx.lineTo(x + 12, groundSy); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
     return;
   }
   if (kind === 'ramp' || kind === 'bump') {

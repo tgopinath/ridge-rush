@@ -73,7 +73,7 @@ describe('drawn-track codes (HR2)', () => {
       const t: CustomTrack = { ...blankTrack(w.id), items: ITEM_KINDS.map((kind, i) => ({ kind, x: 10 + i * 20 })) };
       const back = decodeCustomTrack(encodeCustomTrack(t))!;
       expect(back.worldId).toBe(WORLDS[wi].id);
-      expect(back.items.map((i) => i.kind).sort()).toEqual([...ITEM_KINDS].sort());
+      expect(back.items.map((i) => i.kind).sort()).toEqual(ITEM_KINDS.filter((k) => k !== 'fuel').sort());
     });
   });
 
@@ -130,11 +130,13 @@ describe('drawn-track codes (HR2)', () => {
     const t = normalizeTrack({
       name: 'x'.repeat(60), worldId: 'moon', smooth: 0.73,
       points: [{ x: 50, y: 999 }, { x: 10, y: 3.3 }, { x: 11, y: 4 }, { x: 0, y: 9 }],
-      items: [{ kind: 'finish', x: 40 }, { kind: 'finish', x: 20 }, { kind: 'fuel', x: 9999 }],
+      items: [{ kind: 'finish', x: 40 }, { kind: 'finish', x: 20 }, { kind: 'fuel', x: 30 }, { kind: 'rock', x: 9999 }],
     });
     expect(t.points).toEqual([{ x: 0, y: 0 }, { x: 10, y: 3.5 }, { x: 50, y: LIMITS.maxY }]);
     expect(t.items.filter((i) => i.kind === 'finish')).toEqual([{ kind: 'finish', x: 20 }]);
-    expect(t.items.find((i) => i.kind === 'fuel')!.x).toBe(80);
+    expect(t.items.find((i) => i.kind === 'rock')!.x).toBe(80);
+    // fuel cans from old tracks are dropped
+    expect(t.items.some((i) => i.kind === 'fuel')).toBe(false);
     expect(t.name.length).toBe(LIMITS.maxName);
     expect(t.smooth).toBe(0.7);
   });

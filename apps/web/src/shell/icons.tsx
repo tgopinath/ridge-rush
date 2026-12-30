@@ -14,7 +14,7 @@ export const UPGRADE_ICONS: Record<string, () => React.JSX.Element> = {
   engine: S('M4 10h3l2-3h6v3h2l2 2v4h-2v2h-4l-2-2H9v-2H7v2H4zM12 4v3'),
   suspension: S('M12 3v3M8 6h8M9 9l6 2-6 2 6 2-6 2M8 19h8M12 19v2'),
   tires: S('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 3v5M12 16v5M3 12h5M16 12h5'),
-  fuel: S('M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3M8 7h4'),
+  fuel: S('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4'),
   turbo: S('M13 2 4 14h7l-1 8 9-12h-7z'),
   awd: S('M5 7h14M5 17h14M8 7v10M16 7v10M3 5v4M21 5v4M3 15v4M21 15v4'),
   stability: S('M12 3v18M5 7h14M5 7l-3 7a4 4 0 0 0 6 0zM19 7l-3 7a4 4 0 0 0 6 0zM8 21h8'),

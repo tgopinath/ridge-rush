@@ -172,7 +172,7 @@ export function buildTextures(scene: Phaser.Scene): void {
   g.generateTexture('star', (24) * HQ, (24) * HQ);
 
   // ---------- Coins ----------
-  // Canvas 2D so the faces get real gradients: a bevelled rim, a domed face, an embossed star and a specular glint.
+  // Canvas 2D so the faces get real gradients: a bevelled rim, a domed face, an embossed twin peaks and a specular glint.
   const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
   const coin = (key: string, outer: number, inner: number, shine: number) => {
     if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -180,16 +180,18 @@ export function buildTextures(scene: Phaser.Scene): void {
     c.scale(HQ, HQ);
     const rim = c.createLinearGradient(6, 4, 58, 60);
     rim.addColorStop(0, hex(shine)); rim.addColorStop(0.35, hex(inner)); rim.addColorStop(1, hex(outer));
-    c.fillStyle = rim; c.beginPath(); c.arc(32, 32, 30, 0, Math.PI * 2); c.fill();
+    c.fillStyle = rim; c.beginPath();
+    for (let i = 0; i <= 120; i++) { const a = (i / 120) * Math.PI * 2, r = 28 + 2.4 * Math.cos(a * 10); c.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); }
+    c.closePath(); c.fill();
     c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,0.28)'; c.stroke();
     const face = c.createRadialGradient(25, 22, 2, 32, 32, 24);
     face.addColorStop(0, hex(shine)); face.addColorStop(0.45, hex(inner)); face.addColorStop(1, hex(outer));
     c.fillStyle = face; c.beginPath(); c.arc(32, 32, 23, 0, Math.PI * 2); c.fill();
     c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,0.18)'; c.stroke();
-    // embossed star: dark offset below, light face on top
+    // embossed twin peaks: dark offset below, light face on top
     const starPath = (ox: number, oy: number) => {
       c.beginPath();
-      for (let i = 0; i < 10; i++) { const r = i % 2 ? 6 : 13, a = -Math.PI / 2 + (i * Math.PI) / 5; c.lineTo(32 + ox + Math.cos(a) * r, 33 + oy + Math.sin(a) * r); }
+      for (const [x, y] of [[-14, 9], [-5, -7], [0, 0], [5, -11], [14, 9]]) c.lineTo(32 + ox + x, 32 + oy + y);
       c.closePath();
     };
     c.fillStyle = 'rgba(0,0,0,0.22)'; starPath(0.8, 1.2); c.fill();
@@ -204,26 +206,39 @@ export function buildTextures(scene: Phaser.Scene): void {
   coin('coin-silver', 0x8e98a6, 0xd6dde6, 0xffffff);
   coin('coin-gold', 0xc98a0a, 0xffd23a, 0xfff6c2);
 
-  // ---------- Gem ----------
+  // ---------- Gem: a square-cut emerald ----------
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.fillStyle(0x7a2fd6, 1);
-  g.fillPoints([{ x: 32, y: 60 }, { x: 4, y: 24 }, { x: 16, y: 6 }, { x: 48, y: 6 }, { x: 60, y: 24 }], true);
-  g.fillStyle(0xb46bff, 1);
-  g.fillPoints([{ x: 32, y: 60 }, { x: 18, y: 24 }, { x: 46, y: 24 }], true);
-  g.fillStyle(0xe2c4ff, 1);
-  g.fillPoints([{ x: 16, y: 6 }, { x: 26, y: 24 }, { x: 4, y: 24 }], true);
-  g.fillStyle(0xffffff, 0.85); g.fillTriangle(30, 10, 40, 10, 34, 20);
-  g.generateTexture('gem', (64) * HQ, (64) * HQ);
+  const oct = (d: number) => [[18, 4], [46, 4], [60, 18], [60, 46], [46, 60], [18, 60], [4, 46], [4, 18]].map(([x, y]) => ({ x: 32 + (x - 32) * d, y: 32 + (y - 32) * d }));
+  g.fillStyle(0x0a3f44, 1); g.fillPoints(oct(1.06), true);
+  g.fillStyle(0x12866f, 1); g.fillPoints(oct(0.96), true);
+  g.fillStyle(0x2fc79a, 1); g.fillPoints([oct(0.96)[7], oct(0.96)[0], oct(0.96)[1], oct(0.55)[1], oct(0.55)[0], oct(0.55)[7]], true);
+  g.fillStyle(0x5fe3bb, 1); g.fillPoints(oct(0.55), true);
+  g.fillStyle(0xffffff, 0.85); g.fillTriangle(20, 24, 32, 18, 24, 34);
+  g.generateTexture('gem', 64 * HQ, 64 * HQ);
 
-  // ---------- Fuel can ----------
+  // ---------- Road hazards and their warning signs ----------
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.fillStyle(0xb51f1a, 1); g.fillRoundedRect(8, 14, 52, 62, 9);
-  g.fillStyle(0xe2362e, 1); g.fillRoundedRect(12, 18, 44, 54, 7);
-  g.fillStyle(0x2a2a30, 1); g.fillRoundedRect(36, 4, 18, 14, 4); // spout
-  g.fillStyle(0xb51f1a, 1); g.fillRoundedRect(14, 6, 18, 10, 4); // handle
-  g.fillStyle(0xffffff, 1);
-  g.fillRect(24, 30, 6, 30); g.fillRect(24, 30, 20, 6); g.fillRect(24, 42, 15, 6); // "F"
-  g.generateTexture('fuel', (68) * HQ, (80) * HQ);
+  const stone = (pts: number[][], base: number, lit: number) => { g.fillStyle(0x2a1a14, 1); g.fillPoints(pts.map(([x, y]) => ({ x: x + (x < 42 ? -2 : 2), y: y - 2 })), true); g.fillStyle(base, 1); g.fillPoints(pts.map(([x, y]) => ({ x, y })), true); g.fillStyle(lit, 1); g.fillPoints(pts.slice(0, 3).map(([x, y]) => ({ x, y })), true); };
+  stone([[6, 44], [12, 28], [26, 24], [36, 32], [38, 44]], 0x9c8877, 0xc7b39f);
+  stone([[48, 44], [50, 30], [62, 26], [76, 34], [80, 44]], 0x8a7768, 0xb7a390);
+  stone([[24, 44], [28, 18], [44, 8], [58, 18], [62, 44]], 0xb09a86, 0xdcc9b4);
+  g.generateTexture('rockfall', 86 * HQ, 46 * HQ);
+  g.clear(); g.scaleCanvas(HQ, HQ);
+  g.fillStyle(0x15100f, 1); g.fillPoints([[0, 2], [10, 0], [66, 0], [76, 2], [66, 13], [48, 18], [26, 17], [9, 12]].map(([x, y]) => ({ x, y })), true);
+  g.fillStyle(0x4d8f9c, 1); g.fillPoints([[14, 7], [62, 7], [50, 14], [26, 14]].map(([x, y]) => ({ x, y })), true);
+  g.fillStyle(0xbfe6e6, 1); g.fillRect(24, 8, 18, 2);
+  g.generateTexture('pothole', 76 * HQ, 20 * HQ);
+  for (const kind of ['rock', 'pothole'] as const) {
+    g.clear(); g.scaleCanvas(HQ, HQ);
+    g.fillStyle(0x2a1a14, 1); g.fillRect(36, 60, 8, 72);
+    for (let i = 0; i < 4; i++) { g.fillStyle(i % 2 ? 0x2a1a14 : 0xfff6e0, 1); g.fillRect(37.5, 66 + i * 16, 5, 16); }
+    const tri = (d: number, c: number) => { g.fillStyle(c, 1); g.fillTriangle(40, 2 + d * 2, 2 + d * 1.75, 68 - d, 78 - d * 1.75, 68 - d); };
+    tri(0, 0x2a1a14); tri(2, 0xd8412f); tri(8, 0xfff6e0);
+    g.fillStyle(0x2a1a14, 1);
+    if (kind === 'rock') { g.fillPoints([[26, 60], [54, 34], [54, 60]].map(([x, y]) => ({ x, y })), true); g.fillCircle(35, 40, 4); g.fillCircle(29, 49, 3.4); g.fillCircle(42, 33, 2.8); }
+    else { g.fillRect(24, 54, 32, 5); g.fillCircle(33, 54, 7); g.fillCircle(47, 54, 7); }
+    g.generateTexture(`warn-${kind}`, 80 * HQ, 134 * HQ);
+  }
 
   // ---------- Particles ----------
   g.clear(); g.fillStyle(0xffffff, 1); g.fillCircle(16, 16, 16); g.generateTexture('puff', 32, 32);
@@ -234,45 +249,44 @@ export function buildTextures(scene: Phaser.Scene): void {
   g.generateTexture('sparkle', 24, 24);
 
   // ---------- Decorations ----------
-  // round tree
+  // silver oak: tall trunk, stacked flat canopies
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.fillStyle(0x6b4423, 1); g.fillRoundedRect(52, 90, 16, 70, 5);
-  g.fillStyle(0x2f7d32, 1); g.fillCircle(60, 70, 46); g.fillCircle(30, 92, 30); g.fillCircle(90, 92, 30);
-  g.fillStyle(0x45a046, 1); g.fillCircle(52, 58, 30); g.fillCircle(80, 78, 22);
-  g.fillStyle(0x6cc35b, 0.7); g.fillCircle(46, 50, 14);
-  g.generateTexture('tree', (120) * HQ, (160) * HQ);
-  // pine tree
+  g.fillStyle(0x4a2c20, 1); g.fillRect(56, 40, 8, 120);
+  for (const [x, y, w, h] of [[60, 104, 78, 26], [52, 80, 88, 28], [66, 54, 74, 28], [58, 30, 50, 26]]) { g.fillStyle(0x174f45, 1); g.fillEllipse(x, y + 4, w, h); g.fillStyle(0x2f8064, 1); g.fillEllipse(x + 4, y - 1, w * 0.86, h * 0.68); }
+  g.generateTexture('tree', 120 * HQ, 160 * HQ);
+  // areca palm
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.fillStyle(0x5a3a1e, 1); g.fillRect(34, 130, 12, 30);
-  g.fillStyle(0x1f6b3a, 1);
-  g.fillTriangle(40, 0, 6, 70, 74, 70);
-  g.fillTriangle(40, 34, 0, 112, 80, 112);
-  g.fillTriangle(40, 70, -4, 140, 84, 140);
-  g.fillStyle(0x2f8a4c, 1); g.fillTriangle(40, 6, 22, 60, 44, 60);
-  g.generateTexture('pine', (80) * HQ, (160) * HQ);
-  // bush
+  g.fillStyle(0x8a6a4e, 1); g.fillRect(37, 42, 6, 118); g.fillStyle(0x5e4433, 1); for (let i = 0; i < 9; i++) g.fillRect(37, 52 + i * 12, 6, 2);
+  for (let i = 0; i < 7; i++) { const a = Math.PI + (i / 6) * Math.PI, ex = 40 + Math.cos(a) * 38, ey = 40 + Math.sin(a) * 24 + 14; g.fillStyle(i % 2 ? 0x2f8064 : 0x174f45, 1); g.fillTriangle(38, 36, 42, 44, ex, ey); g.fillTriangle(40, 38, (40 + ex) / 2, Math.min(ey, 40) - 12, ex, ey); }
+  g.fillStyle(0xf6a51c, 1); g.fillCircle(36, 48, 4); g.fillCircle(44, 49, 4);
+  g.generateTexture('pine', 80 * HQ, 160 * HQ);
+  // clipped tea bushes in rows
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.fillStyle(0x3d8f2f, 1); g.fillCircle(20, 30, 18); g.fillCircle(42, 24, 22); g.fillCircle(64, 32, 16);
-  g.fillStyle(0x5fb446, 1); g.fillCircle(38, 18, 10);
-  g.generateTexture('bush', (84) * HQ, (50) * HQ);
-  // rock
+  for (const [x, y, w] of [[2, 12, 40], [40, 8, 42], [18, 24, 48]]) { g.fillStyle(0x174f45, 1); g.fillRoundedRect(x, y, w, 26, 10); g.fillStyle(0x3f9a6b, 1); g.fillRoundedRect(x + 2, y, w - 4, 10, 5); }
+  g.generateTexture('bush', 84 * HQ, 50 * HQ);
+  // rock: faceted
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.fillStyle(0x7d7f86, 1); g.fillPoints([{ x: 4, y: 36 }, { x: 10, y: 14 }, { x: 28, y: 4 }, { x: 48, y: 10 }, { x: 56, y: 36 }], true);
-  g.fillStyle(0xa3a6ad, 1); g.fillPoints([{ x: 12, y: 18 }, { x: 28, y: 8 }, { x: 40, y: 14 }, { x: 24, y: 22 }], true);
-  g.generateTexture('rock', (60) * HQ, (40) * HQ);
-  // flowers
+  g.fillStyle(0x6d5a4e, 1); g.fillPoints([{ x: 2, y: 40 }, { x: 12, y: 12 }, { x: 30, y: 2 }, { x: 50, y: 14 }, { x: 58, y: 40 }], true);
+  g.fillStyle(0xa89380, 1); g.fillPoints([{ x: 2, y: 40 }, { x: 12, y: 12 }, { x: 30, y: 2 }, { x: 24, y: 40 }], true);
+  g.generateTexture('rock', 60 * HQ, 40 * HQ);
+  // marigolds
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.lineStyle(3, 0x3f8f2a, 1); g.lineBetween(10, 30, 10, 12); g.lineBetween(26, 30, 26, 8);
-  g.fillStyle(0xffe14d, 1); g.fillCircle(10, 10, 6);
-  g.fillStyle(0xff5f8a, 1); g.fillCircle(26, 6, 6);
-  g.fillStyle(0xffffff, 1); g.fillCircle(10, 10, 2); g.fillCircle(26, 6, 2);
-  g.generateTexture('flowers', (36) * HQ, (32) * HQ);
-  // distance sign post
+  g.lineStyle(3, 0x174f45, 1); g.lineBetween(8, 32, 8, 14); g.lineBetween(19, 32, 19, 8); g.lineBetween(29, 32, 29, 15);
+  for (const [x, y, c] of [[8, 12, 0xf6a51c], [19, 7, 0xe8622a], [29, 13, 0xf6a51c]]) { g.fillStyle(c, 1); for (let i = 0; i < 7; i++) g.fillCircle(x + Math.cos(i * 0.9) * 4, y + Math.sin(i * 0.9) * 4, 2.8); g.fillStyle(0xffd772, 1); g.fillCircle(x, y, 2.4); }
+  g.generateTexture('flowers', 36 * HQ, 32 * HQ);
+  // milestone: white stone with a painted yellow cap
   g.clear(); g.scaleCanvas(HQ, HQ);
-  g.fillStyle(0x7a4e2a, 1); g.fillRect(36, 30, 8, 70);
-  g.fillStyle(0xf4e2b8, 1); g.fillRoundedRect(0, 0, 80, 36, 6);
-  g.lineStyle(4, 0x7a4e2a, 1); g.strokeRoundedRect(0, 0, 80, 36, 6);
-  g.generateTexture('sign', (80) * HQ, (100) * HQ);
+  g.fillStyle(0x2a1a14, 1); g.fillRoundedRect(0, 0, 56, 74, { tl: 26, tr: 26, bl: 2, br: 2 });
+  g.fillStyle(0xfff6e0, 1); g.fillRoundedRect(3, 3, 50, 71, { tl: 23, tr: 23, bl: 0, br: 0 });
+  g.fillStyle(0xf6b81c, 1); g.fillRoundedRect(3, 3, 50, 22, { tl: 23, tr: 23, bl: 0, br: 0 });
+  g.fillStyle(0x000000, 0.12); g.fillRect(45, 25, 8, 49);
+  g.generateTexture('milestone', 56 * HQ, 74 * HQ);
+  // painted safety board on two posts
+  g.clear(); g.scaleCanvas(HQ, HQ);
+  g.fillStyle(0x2a1a14, 1); g.fillRect(24, 60, 8, 84); g.fillRect(128, 60, 8, 84); g.fillRoundedRect(0, 0, 160, 66, 6);
+  g.fillStyle(0xf6b81c, 1); g.fillRoundedRect(3, 3, 154, 60, 4);
+  g.lineStyle(2, 0x2a1a14, 1); g.strokeRoundedRect(8, 8, 144, 50, 3);
+  g.generateTexture('slogan', 160 * HQ, 144 * HQ);
 
   // skid mark decal
   g.clear(); g.fillStyle(0x2a1a10, 1); g.fillRoundedRect(0, 0, 28, 7, 3); g.generateTexture('skid', 28, 7);
@@ -291,18 +305,13 @@ export function buildTextures(scene: Phaser.Scene): void {
     c.beginPath(); c.moveTo(3, tip); c.quadraticCurveTo(10, mid - 4, 18, mid); c.quadraticCurveTo(26, mid - 4, 33, tip); c.stroke();
     t.refresh();
   }
-  // sun with a smooth radial glow (Canvas 2D gradient, no banding rings)
+  // poster sun: a flat disc with rings
   if (scene.textures.exists('sun')) scene.textures.remove('sun');
   {
     const S = 256 * HQ, t = scene.textures.createCanvas('sun', S, S)!, c = t.getContext();
     c.scale(HQ, HQ);
-    const glow = c.createRadialGradient(128, 128, 40, 128, 128, 128);
-    glow.addColorStop(0, 'rgba(255,246,200,0.75)'); glow.addColorStop(0.25, 'rgba(255,240,190,0.32)');
-    glow.addColorStop(0.6, 'rgba(255,236,180,0.1)'); glow.addColorStop(1, 'rgba(255,236,180,0)');
-    c.fillStyle = glow; c.fillRect(0, 0, 256, 256);
-    const disc = c.createRadialGradient(116, 116, 4, 128, 128, 46);
-    disc.addColorStop(0, '#ffffff'); disc.addColorStop(0.45, '#fffbe0'); disc.addColorStop(1, '#ffe98a');
-    c.fillStyle = disc; c.beginPath(); c.arc(128, 128, 46, 0, Math.PI * 2); c.fill();
+    for (const [r, a] of [[124, 0.13], [98, 0.18], [74, 0.26]]) { c.fillStyle = `rgba(255,236,190,${a})`; c.beginPath(); c.arc(128, 128, r, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#ffefc4'; c.beginPath(); c.arc(128, 128, 52, 0, Math.PI * 2); c.fill();
     t.refresh();
   }
   // speed line
@@ -403,16 +412,16 @@ export function buildHillStrip(scene: Phaser.Scene, key: string, color: number, 
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
   g.scaleCanvas(HQ, HQ);
   g.fillStyle(color, 1);
+  const far = key === 'hills-far';
   const pts: Phaser.Types.Math.Vector2Like[] = [{ x: 0, y: height }];
-  const steps = 160;
+  const steps = 512;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    // sum of whole-period sines → seamless when tiled
-    const y = height * 0.45
-      + Math.sin(t * Math.PI * 2 * 2 + seed) * height * 0.16
-      + Math.sin(t * Math.PI * 2 * 5 + seed * 2) * height * 0.07 * roughness
-      + Math.sin(t * Math.PI * 2 * 11 + seed * 3) * height * 0.025 * roughness
-      + Math.sin(t * Math.PI * 2 * 23 + seed * 5) * height * 0.008 * roughness;
+    // far range: sharp peaks from whole-period triangle waves; near range: rounded tea slopes. Both tile seamlessly.
+    const tri = (n: number, o: number) => 1 - Math.abs((((t * n + o) % 1) + 1) % 1 * 2 - 1);
+    const y = far
+      ? height * 0.92 - height * (0.5 * tri(3, seed * 0.31) + 0.22 * tri(7, seed * 0.57) * roughness + 0.09 * tri(17, seed * 0.13)) - height * 0.04
+      : height * 0.45 + Math.sin(t * Math.PI * 2 * 2 + seed) * height * 0.18 + Math.sin(t * Math.PI * 2 * 5 + seed * 2) * height * 0.06 * roughness;
     pts.push({ x: t * width, y });
   }
   pts.push({ x: width, y: height });
@@ -421,20 +430,27 @@ export function buildHillStrip(scene: Phaser.Scene, key: string, color: number, 
   // GPU's bilinear filter wraps the top edge it now picks up transparent texels, not a seam line
   g.generateTexture(key, width * HQ, (height + 4) * HQ);
   g.destroy();
-  // depth: sunlit crests, darker valleys, and soft horizontal light bands (Canvas 2D)
+  // flat print shading: far peaks get a shadow side, near slopes get rows of terraces
   const tex = scene.textures.get(key) as Phaser.Textures.CanvasTexture;
   const ctx = tex.getContext();
-  const W = width * HQ, H = height * HQ;
+  const line = pts.slice(1, -1) as { x: number; y: number }[];
   ctx.save();
+  ctx.scale(HQ, HQ);
   ctx.globalCompositeOperation = 'source-atop';
-  const v = ctx.createLinearGradient(0, H * 0.2, 0, H);
-  v.addColorStop(0, 'rgba(255,255,255,0.22)'); v.addColorStop(0.35, 'rgba(255,255,255,0.04)'); v.addColorStop(1, 'rgba(0,0,0,0.22)');
-  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
-  for (let i = 0; i < 6; i++) {
-    const x = ((i * 0.173 + seed * 0.07) % 1) * W, r = W * (0.08 + (i % 3) * 0.03);
-    const b = ctx.createRadialGradient(x, H * 0.55, 0, x, H * 0.55, r);
-    b.addColorStop(0, 'rgba(255,255,255,0.07)'); b.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = b; ctx.fillRect(x - r, 0, r * 2, H);
+  if (far) {
+    ctx.fillStyle = 'rgba(20,20,50,0.16)';
+    // one filled shape per downhill run, so overlapping slices don't leave streaks
+    for (let i = 0; i < line.length - 1; ) {
+      if (line[i + 1].y <= line[i].y) { i++; continue; }
+      let j = i; while (j < line.length - 1 && line[j + 1].y > line[j].y) j++;
+      if (j - i > 4) { ctx.beginPath(); line.slice(i, j + 1).forEach((q) => ctx.lineTo(q.x, q.y - 1)); ctx.lineTo(line[j].x, height); ctx.lineTo(line[i].x - 30, height); ctx.fill(); }
+      i = j;
+    }
+  } else {
+    for (let r = 1; r < 9; r++) {
+      ctx.strokeStyle = r % 2 ? 'rgba(255,240,200,0.13)' : 'rgba(10,25,40,0.16)'; ctx.lineWidth = 7;
+      ctx.beginPath(); line.forEach((q, i) => { const y = q.y + r * 17 + Math.sin((q.x / width) * Math.PI * 2 * 3 + r) * 3; if (i) ctx.lineTo(q.x, y); else ctx.moveTo(q.x, y); }); ctx.stroke();
+    }
   }
   ctx.restore();
   tex.refresh();
@@ -442,23 +458,13 @@ export function buildHillStrip(scene: Phaser.Scene, key: string, color: number, 
 
 export function buildCloud(scene: Phaser.Scene): void {
   // Drawn at 3x so clouds stay soft-edged when scaled up on large or high-DPI screens.
-  // Canvas 2D: puffy lobes, a sunlit top and a cool shaded underside.
+  // Long flat strips of mist, like a screen print.
   const k = 3, W = 180 * k, H = 90 * k;
   if (scene.textures.exists('cloud')) scene.textures.remove('cloud');
   const t = scene.textures.createCanvas('cloud', W, H)!, c = t.getContext();
   c.scale(k, k);
   c.fillStyle = '#ffffff';
-  const blob = (x: number, y: number, r: number) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
-  blob(50, 52, 28); blob(88, 40, 36); blob(128, 50, 28); blob(68, 34, 22); blob(150, 62, 18); blob(28, 64, 16);
-  c.beginPath(); c.roundRect(24, 50, 136, 30, 15); c.fill();
-  c.globalCompositeOperation = 'source-atop';
-  const v = c.createLinearGradient(0, 6, 0, 82);
-  v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(0.55, 'rgba(255,255,255,0)');
-  v.addColorStop(0.8, 'rgba(176,196,222,0.35)'); v.addColorStop(1, 'rgba(140,165,200,0.55)');
-  c.fillStyle = v; c.fillRect(0, 0, 180, 90);
-  const hl = c.createRadialGradient(80, 22, 2, 80, 22, 50);
-  hl.addColorStop(0, 'rgba(255,252,240,0.9)'); hl.addColorStop(1, 'rgba(255,252,240,0)');
-  c.fillStyle = hl; c.fillRect(0, 0, 180, 90);
-  c.globalCompositeOperation = 'source-over';
+  for (const [x, y, w, h] of [[34, 22, 96, 14], [0, 40, 150, 14], [52, 58, 128, 14]]) { c.beginPath(); c.roundRect(x, y, w, h, 7); c.fill(); }
+  c.fillRect(48, 34, 60, 8); c.fillRect(70, 52, 60, 8);
   t.refresh();
 }

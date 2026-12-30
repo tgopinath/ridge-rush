@@ -2,12 +2,13 @@
    Pure model shared by the editor, the share code and the game: no Phaser, no DOM.
    Units are metres measured from the start line (x to the right, y up). The game turns
    them into pixels with PX_PER_METRE and TERRAIN.baseY / TERRAIN.flatStart. */
-import { PX_PER_METRE, TERRAIN, FUEL } from '@shared/constants/game';
+import { PX_PER_METRE, TERRAIN } from '@shared/constants/game';
 import type { WorldDef } from '@shared/types/game';
 import { groundY } from './terrainHeight';
 
-/** Order matters: the share code stores the index, so only ever append. */
-export const ITEM_KINDS = ['bronze', 'silver', 'gold', 'gem', 'fuel', 'ramp', 'bump', 'checkpoint', 'finish'] as const;
+/** Order matters: the share code stores the index, so only ever append.
+ *  'fuel' is retired: it keeps its slot so old codes still decode, and normalizeTrack drops it. */
+export const ITEM_KINDS = ['bronze', 'silver', 'gold', 'gem', 'fuel', 'ramp', 'bump', 'checkpoint', 'finish', 'rock'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export interface TrackPoint { x: number; y: number }
@@ -36,11 +37,12 @@ export const ITEM_INFO: Record<ItemKind, { label: string; terrain?: boolean; uni
   silver: { label: 'Silver coins' },
   gold: { label: 'Gold coins' },
   gem: { label: 'Gem' },
-  fuel: { label: 'Fuel can' },
+  fuel: { label: 'Retired' },
   ramp: { label: 'Ramp', terrain: true },
   bump: { label: 'Bump', terrain: true },
   checkpoint: { label: 'Checkpoint' },
   finish: { label: 'Finish', unique: true },
+  rock: { label: 'Rockfall' },
 };
 
 /** Ramp: a smooth 7 m run-up to 1.8 m, then a short rounded drop (same feel as the generated jump humps). */
@@ -57,7 +59,7 @@ export function blankTrack(worldId = 'green-hills'): CustomTrack {
   return {
     name: 'My track', worldId, smooth: 0.8,
     points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 90, y: 6 }, { x: 140, y: 2 }, { x: 200, y: 12 }, { x: 260, y: 4 }, { x: 320, y: 4 }],
-    items: [{ kind: 'bronze', x: 60 }, { kind: 'ramp', x: 225 }, { kind: 'fuel', x: 150 }, { kind: 'finish', x: 300 }],
+    items: [{ kind: 'bronze', x: 60 }, { kind: 'ramp', x: 225 }, { kind: 'rock', x: 150 }, { kind: 'finish', x: 300 }],
   };
 }
 
@@ -76,7 +78,7 @@ export function normalizeTrack(t: CustomTrack): CustomTrack {
   const end = trackEnd(points);
   let finishSeen = false;
   const items = t.items
-    .filter((i) => ITEM_KINDS.includes(i.kind) && Number.isFinite(i.x))
+    .filter((i) => i.kind !== 'fuel' && ITEM_KINDS.includes(i.kind) && Number.isFinite(i.x))
     .map((i) => ({ kind: i.kind, x: clamp(Math.round(i.x), 1, end) }))
     .sort((a, b) => a.x - b.x || ITEM_KINDS.indexOf(a.kind) - ITEM_KINDS.indexOf(b.kind))
     .filter((i) => (i.kind === 'finish' ? !finishSeen && (finishSeen = true) : true))
@@ -158,43 +160,28 @@ export function sampleGenerated(world: Pick<WorldDef, 'seed' | 'shape'>, length 
   return pts;
 }
 
-/** Standard fuel can spots (same spacing as the endless worlds), as track metres. */
-export function standardFuelSpots(length: number): number[] {
-  const out: number[] = [];
-  for (let n = 0; n < 50; n++) {
-    const m = FUEL.firstCanMetres + n * FUEL.canSpacingMetres + (FUEL.canSpacingGrowth * n * (n - 1)) / 2;
-    if (m >= length) break;
-    out.push(m);
-  }
-  return out;
-}
-
 // ------------------------------------------------------------------ validation
 
 export interface Issue { level: 'error' | 'warn'; msg: string; x?: number }
 export interface Validation { ok: boolean; issues: Issue[]; finishX: number | null; length: number }
 
 /**
- * What the default vehicle (Ridge Runner, no upgrades) can manage, with a safety margin.
+ * What the default vehicle (Ghat Rickshaw, no upgrades) can manage, with a safety margin.
  * Calibrated with the dev test bot driving drawn tracks (see dev/testbot.ts, 4th argument):
  * with full throttle it got up walls whose steepest part was ~68° and stalled from ~71°, in every
- * theme; on one tank it covered ~575 m of flat ground and ~515 m of rolling 20 m hills (fuel burns
- * by time, so climbing costs little extra). People drive less cleanly than the bot, so the limits
- * below are well inside those numbers.
+ * theme. People drive less cleanly than the bot, so the limits below are well inside those numbers.
  */
 export const DEFAULT_VEHICLE = {
-  name: 'Ridge Runner',
+  name: 'Ghat Rickshaw',
   maxClimbDeg: 60, // steeper than this for more than `steepRise` metres of height is a wall
   steepRise: 1.5,
   longClimbDeg: 45, // a long climb steeper than this is flagged as a warning
   longClimbRise: 10,
   dropDeg: 70,
   dropHeight: 6,
-  tankRange: 380, // metres of flat ground per tank
-  climbCost: 1.5, // every metre climbed costs this many metres of range
 };
 
-/** Checks the finish can be reached by the default vehicle: walls, fuel gaps and item placement. */
+/** Checks the finish can be reached by the default vehicle: walls, drops and item placement. */
 export function validateTrack(track: CustomTrack, v = DEFAULT_VEHICLE): Validation {
   const issues: Issue[] = [];
   const pts = track.points;
@@ -234,22 +221,6 @@ export function validateTrack(track: CustomTrack, v = DEFAULT_VEHICLE): Validati
     if (dropFall > v.dropHeight && !dropFlagged) {
       dropFlagged = true;
       issues.push({ level: 'warn', msg: `Sheer drop at ${Math.round(dropStart)} m. Expect a hard landing.`, x: dropStart });
-    }
-  }
-
-  // ---- fuel: every stretch between refills must fit in one tank ----
-  const refills = track.items.filter((i) => (i.kind === 'fuel' || i.kind === 'checkpoint') && i.x < end).map((i) => i.x);
-  const stops = [0, ...refills, end].sort((a, b) => a - b);
-  for (let k = 0; k < stops.length - 1; k++) {
-    const a = stops[k], b = stops[k + 1];
-    if (b - a < 1) continue;
-    let climb = 0;
-    for (let x = a; x < b; x += 1) climb += Math.max(0, h(Math.min(b, x + 1)) - h(x));
-    const cost = b - a + climb * v.climbCost;
-    if (cost > v.tankRange) {
-      issues.push({ level: 'error', msg: `Fuel runs out between ${Math.round(a)} m and ${Math.round(b)} m. Add a fuel can or checkpoint.`, x: a + (b - a) / 2 });
-    } else if (cost > v.tankRange * 0.85) {
-      issues.push({ level: 'warn', msg: `Fuel is tight between ${Math.round(a)} m and ${Math.round(b)} m.`, x: a + (b - a) / 2 });
     }
   }
 

@@ -70,7 +70,7 @@ export function Events({ onPlay, notify }: { onPlay: (ev: EventRun) => void; not
         <div className="grow">
           <span className="label">Track editor{saved ? ` · ${saved} saved` : ''}</span>
           <b>Draw your own course</b>
-          <span className="muted small">Shape the ground, place coins, fuel, ramps, checkpoints and a finish, test-drive it, then share the code.</span>
+          <span className="muted small">Shape the ground, place coins, rocks, ramps, checkpoints and a finish, test-drive it, then share the code.</span>
         </div>
         <span className="btn">{saved ? 'Edit' : 'Create'}</span>
       </section>

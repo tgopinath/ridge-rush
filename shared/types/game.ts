@@ -33,9 +33,8 @@ export interface VehicleDef {
   /** Front wheel's friction multiplier (a snowmobile ski is ~0.1). */
   frontGrip: number;
   airControl: number;
-  fuelCapacity: number;
-  /** % of the fuel tank burned per second (scaled by throttle). Bigger engines drink more. */
-  thirst: number;
+  /** How much punishment the parts take; 100 = the starter. Damage is divided by toughness / 100. */
+  toughness: number;
   nitroPower: number;
   /** Share of torque sent to the front wheel at 4WD level 0 (0 = rear-drive, 1 = full 4WD). */
   frontDrive: number;
@@ -57,6 +56,7 @@ export interface VehicleDef {
   hideWheels?: boolean;
 }
 
+/** 'fuel' is the stored key of the Reinforcement upgrade (it used to be the fuel tank); kept so saved levels carry over. */
 export type UpgradeKind = 'engine' | 'suspension' | 'tires' | 'fuel' | 'turbo' | 'awd' | 'stability';
 
 export interface WorldDef {
@@ -88,18 +88,22 @@ export interface WorldDef {
 }
 
 export type CoinKind = 'bronze' | 'silver' | 'gold';
-export type GameOverReason = 'driver-down' | 'out-of-fuel' | 'finished';
+export type GameOverReason = 'driver-down' | 'breakdown' | 'finished';
 
 /** Live values the HUD reads every frame. */
 export interface HudState {
-  fuel: number; coins: number; gems: number; distance: number; best: number;
-  rpm: number; boost: number; boosting: boolean; speedKmh: number; lowFuel: boolean;
-  /** refuel button: shown when the tank is low; price of the next refuel; whether the wallet covers it */
-  showRefuel: boolean; refuelPrice: number; canRefuel: boolean;
+  /** parts, 1 = new, 0 = broken; engine temperature 0..1 */
+  engine: number; axle: number; tyres: number; heat: number;
+  coins: number; gems: number; distance: number; best: number;
+  rpm: number; boost: number; boosting: boolean; speedKmh: number;
+  /** a rock or pothole is close and the vehicle is too fast for it */
+  slowDown: boolean;
 }
 
 export interface RunResult {
   reason: GameOverReason;
+  /** what gave way, for a breakdown */
+  failure?: string;
   worldId: string;
   vehicleId: string;
   distance: number;

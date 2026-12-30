@@ -6,7 +6,7 @@ export const UPGRADES: { kind: UpgradeKind; name: string; effect: string; icon: 
   { kind: 'engine', name: 'Engine', effect: 'More torque and top speed', icon: '⚙️' },
   { kind: 'suspension', name: 'Suspension', effect: 'Firmer springs, better damping', icon: '🌀' },
   { kind: 'tires', name: 'Tyres', effect: 'More grip on every surface', icon: '🛞' },
-  { kind: 'fuel', name: 'Fuel tank', effect: '+10% fuel per level', icon: '⛽' },
+  { kind: 'fuel', name: 'Reinforcement', effect: 'Parts take 10% more punishment per level', icon: '🛡️' },
   { kind: 'turbo', name: 'Turbo', effect: 'Stronger nitro that lasts longer', icon: '🔥' },
   { kind: 'awd', name: '4WD', effect: 'Sends more power to the front wheel', icon: '🔗' },
   { kind: 'stability', name: 'Stability', effect: 'Air control and a lower centre of mass', icon: '⚖️' },
@@ -33,7 +33,7 @@ export function applyUpgrades(v: VehicleDef, L: UpgradeLevels): EffectiveStats {
     suspensionStiffness: Math.min(0.6, v.suspensionStiffness * (1 + 0.04 * L.suspension)),
     suspensionDamping: Math.min(0.5, v.suspensionDamping * (1 + 0.06 * L.suspension)),
     traction: v.traction * (1 + 0.03 * L.tires),
-    fuelCapacity: v.fuelCapacity * (1 + 0.1 * L.fuel),
+    toughness: v.toughness * (1 + 0.1 * L.fuel),
     nitroPower: v.nitroPower * (1 + 0.07 * L.turbo),
     nitroDrainMul: 1 - 0.04 * L.turbo,
     frontDrive: Math.min(1, v.frontDrive + 0.1 * L.awd),
@@ -49,7 +49,7 @@ export function ratings(s: EffectiveStats): { label: string; value: number }[] {
     { label: 'Speed', value: clamp((s.maxWheelSpin * (s.wheelRadius[0] + s.wheelRadius[1]) / 2 - 8) / 22) },
     { label: 'Power', value: clamp((s.torque - 0.012) / 0.034) },
     { label: 'Grip', value: clamp(((s.traction - 0.6) / 1.1) * (0.6 + 0.4 * s.frontDrive)) },
-    { label: 'Fuel', value: clamp((s.fuelCapacity / s.thirst - 40) / 190) },
+    { label: 'Strength', value: clamp((s.toughness - 40) / 240) },
     { label: 'Air', value: clamp((s.airControl - 0.001) / 0.005) },
   ];
 }

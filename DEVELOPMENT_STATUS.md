@@ -148,6 +148,16 @@ _Last updated: 2026-12-02 (Phase 5)_
 - **Longer runs pay more:** every 100 m pays a growing bonus (+10 at 100 m, +20 at 200 m, …, times the world's coin multiplier). The server's coin limit allows for it.
 - Verified: cloud e2e is now 17/17 (adds refuel pricing and the open-race check); in the browser, milestones paid +10/+20/+30/+40 by 400 m and a refuel cost 150 with the next priced at 300; new styles checked on desktop and phone landscape.
 
+## Update: ghat road, no fuel, real damage (2026-12-30)
+
+This replaces the fuel, refuel and HUD entries above.
+
+- **No fuel:** the tank, cans, low-fuel warning, refuel button and the server's `buyFuel` are gone. The saved upgrade key `fuel` is now shown as Reinforcement, so levels carry over.
+- **Damage** (`apps/web/src/game/damage.ts`): engine, axle and tyres wear from overheating, hard landings, wheelspin and hitting rocks or potholes above about 35 km/h. Nothing repairs during a run, and wear grows up to 2x by 2 km.
+- **Breakdown or death:** a blown engine, or a wheel lost at low speed, ends the run as a breakdown. A wheel lost above about 60 km/h, a very hard landing, a head hit or lying upside down kills the driver.
+- **Look:** mountain ghat road (stone wall, painted kerbs, milestones, slogan boards), Ghat Rickshaw starter, poster skies, truck-art menus, road-sign controls and a vehicle condition board.
+- Old leaderboard distances were set with the fuel rules.
+
 ## Not started
 
 | Phase | Scope |
