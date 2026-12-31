@@ -577,5 +577,13 @@
 @media (max-width: 480px) { .live-friends { grid-template-columns: minmax(0, 1fr); } .lobby-slots { grid-template-columns: repeat(2, 1fr); } }
 @media (orientation: portrait) and (max-width: 480px) { .topbar .level-chip { display: none; } }
 /* the sign font is Latin only: other scripts get an upright bold instead of a slanted fallback */
-:root:is(:lang(ta), :lang(hi), :lang(ar), :lang(zh), :lang(ja)) { --font-sign: 'Overpass', system-ui, sans-serif; }
-:root:is(:lang(ta), :lang(hi), :lang(ar), :lang(zh), :lang(ja)) :is(h1, h2, h3, .screen-title, .reason, .world-name, .lobby-road) { font-style: normal; font-weight: 800; }
+:root:is(:lang(ta), :lang(hi), :lang(ar), :lang(zh), :lang(ja), :lang(ko)) { --font-sign: 'Overpass', system-ui, sans-serif; }
+:root:is(:lang(ta), :lang(hi), :lang(ar), :lang(zh), :lang(ja), :lang(ko)) :is(h1, h2, h3, .screen-title, .reason, .world-name, .lobby-road) { font-style: normal; font-weight: 800; }
+/* Longer languages: labels wrap and the page never grows wider than the phone. */
+.content, .screen, .home, .hero > *, .profile-row > *, .topbar > *, .home > * { min-width: 0; }
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .content { max-width: 100vw; }
+  html:not([lang="en"]) .topbar .screen-title { font-size: clamp(1.05rem, 5vw, 1.75rem); white-space: normal; overflow-wrap: anywhere; flex: 1 1 0; }
+  .topbar .wallet { flex: none; }
+}

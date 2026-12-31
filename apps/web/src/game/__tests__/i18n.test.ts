@@ -25,7 +25,8 @@ describe('languages', () => {
   });
   it('follows the device, then English', () => {
     expect(pickLang(null, ['ta-IN', 'en'])).toBe('ta');
-    expect(pickLang(null, ['ko-KR'])).toBe('en');
+    expect(pickLang(null, ['ko-KR'])).toBe('ko');
+    expect(pickLang(null, ['sw-KE'])).toBe('en');
     expect(pickLang('fr', ['ta'])).toBe('fr');
     expect(pickLang('xx', ['in-ID'])).toBe('id');
   });
