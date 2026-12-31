@@ -313,6 +313,171 @@ const DRAW: Record<VehicleDef['art'], (p: Pen, c: Paint, v: VehicleDef) => Drawn
     p.light(62, -6, 3);
     return { body: { x: -60, y: -16, w: 120, h: 26 }, decal: { x: 44, y: -4, s: 0.6 } };
   },
+  scooter(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, CREAM = 0xfff1d0;
+    p.line(fx, sl - 2, 22, -30, 4, STEEL); // steering column
+    p.poly([[-40, 4], [-42, -10], [-30, -16], [-4, -14], [2, 4], [-10, 12], [-34, 12]], c.base); // tail
+    p.poly([[-36, -8], [-28, -12], [-8, -11], [-8, -8], [-34, -5]], c.light);
+    p.rect(-6, 4, 28, 6, c.dark, 2); // foot board
+    p.poly([[14, 8], [18, -26], [26, -28], [30, 6], [22, 12]], c.base); p.line(22, -24, 25, 2, 2, c.light); // leg shield
+    p.rect(-34, -21, 34, 7, 0x7a2f2a, 3); // seat
+    p.poly([[fx - 16, sl - 6], [fx - 8, sl - 18], [fx + 10, sl - 17], [fx + 16, sl - 6]], c.base);
+    p.poly([[30, -26], [52, -26], [49, -10], [32, -10]], 0xb98546); for (let i = 0; i < 4; i++) p.line(34 + i * 4.5, -25, 35 + i * 4, -11, 1, 0x7d5527); // basket
+    p.circle(36, -29, 4.5, 0x3c9a3c); p.circle(43, -30, 5, 0xf07a1a); p.circle(49, -28, 3.6, 0xd8342c); // market fruit
+    p.path([[12, -34], [22, -32], [28, -38]], 3, DARK); p.circle(28, -40, 3.4, 0xc9cfd6);
+    p.rect(rx - 14, 10, 22, 4, CREAM, 2); p.light(28, -20, 3.2); p.tail(-44, -6, 7);
+    return { body: { x: -38, y: -14, w: 36, h: 20 }, decal: { x: -20, y: -1, s: 0.7 } };
+  },
+  milkvan(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, BLUE = 0x2f6fd6;
+    p.rect(-68, -66, 88, 82, c.base, 6); p.rect(-64, -63, 80, 5, c.light, 2);
+    p.rect(12, -66, 48, 9, c.base, 5); p.rect(12, -60, 8, 50, c.base); p.poly([[52, -62], [60, -62], [68, -24], [60, -24]], c.base);
+    p.glass([[20, -57], [53, -57], [60, -26], [20, -26]], 0.35);
+    p.rect(12, -26, 57, 42, c.base, 5);
+    p.rect(-68, -10, 137, 8, BLUE); p.rect(-68, 10, 137, 6, c.trim, 2);
+    p.rect(-58, -54, 60, 36, c.dark, 3); // crate hatch with bottles
+    for (let i = 0; i < 5; i++) { p.rect(-53 + i * 11, -42, 7, 22, 0xffffff, 2); p.rect(-51 + i * 11, -48, 3, 8, 0xffffff); p.rect(-52 + i * 11, -50, 5, 3, i % 2 ? 0xd8342c : BLUE, 1); }
+    p.arch(rx, sl - 2, v.wheelRadius[0] + 3); p.arch(fx, sl - 2, v.wheelRadius[1] + 3);
+    p.light(65, -14); p.tail(-71, -8);
+    return { body: { x: -68, y: -20, w: 80, h: 30 }, decal: { x: 38, y: -14, s: 0.8 } };
+  },
+  taxi(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, YEL = 0xf6b81c;
+    p.poly([[-74, 2], [-68, -14], [-44, -20], [40, -20], [66, -14], [74, 2], [72, 13], [-72, 13]], c.base);
+    p.poly([[-66, -10], [-44, -16], [38, -16], [62, -10], [38, -12], [-44, -12]], c.light);
+    p.poly([[-46, -46], [-32, -57], [18, -57], [30, -48], [24, -50], [-40, -50]], YEL); // roof
+    p.poly([[-46, -48], [-38, -50], [-46, -18], [-58, -18]], YEL); p.poly([[24, -50], [31, -48], [44, -18], [36, -18]], YEL); p.rect(-12, -52, 6, 34, YEL);
+    p.glass([[-38, -49], [-12, -49], [-12, -19], [-48, -19]], 0.35); p.glass([[-6, -49], [24, -49], [36, -19], [-6, -19]], 0.35);
+    p.rect(-22, -66, 28, 9, DARK, 2); p.rect(-20, -64, 24, 5, 0xfff3a0, 1); // TAXI lamp
+    p.rect(-74, 3, 148, 3, 0xc9cfd6); p.rect(72, 6, 7, 7, STEEL, 2); p.rect(-79, 6, 7, 7, STEEL, 2);
+    p.g.fillStyle(c.base, 1); for (const [x, r] of [[rx, v.wheelRadius[0]], [fx, v.wheelRadius[1]]]) { p.g.slice(p.X(x), p.Y(sl - 2), (r + 8) * K, Math.PI, 0, false); p.g.fillPath(); }
+    p.arch(rx, sl - 2, v.wheelRadius[0] + 2); p.arch(fx, sl - 2, v.wheelRadius[1] + 2);
+    p.light(69, -5); p.tail(-76, -8, 8);
+    return { body: { x: -60, y: -18, w: 120, h: 20 }, decal: { x: 0, y: -7, s: 0.8 } };
+  },
+  kulfi(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, CREAM = 0xfff1d0, MINT = 0x9be3c8;
+    p.poly([[-34, -84], [-8, -84], [-21, -62]], 0xd99a4e); p.line(-29, -82, -20, -66, 1, 0xa66a2a); p.line(-13, -82, -22, -66, 1, 0xa66a2a); // cone
+    p.circle(-28, -88, 9, MINT); p.circle(-14, -88, 9, 0xffb3cf); p.circle(-21, -98, 9, CREAM); p.circle(-21, -108, 3, 0xd8342c);
+    p.rect(-75, -66, 100, 50, CREAM, 6); p.rect(18, -66, 48, 9, CREAM, 5); p.rect(18, -60, 8, 40, CREAM); p.poly([[58, -62], [66, -62], [75, -24], [67, -24]], CREAM);
+    p.glass([[26, -57], [59, -57], [67, -26], [26, -26]], 0.35);
+    p.rect(-75, -24, 150, 40, c.base, 6); p.rect(-71, -22, 142, 4, c.light, 2); p.rect(-75, 9, 150, 7, c.dark, 3);
+    p.rect(-62, -50, 66, 22, 0x4a2f3a, 3); // serving hatch
+    for (let i = 0; i < 3; i++) { p.rect(-52 + i * 20, -42, 8, 13, [MINT, 0xffb3cf, 0xf6b81c][i], 3); p.rect(-49 + i * 20, -30, 2, 4, 0xd99a4e); }
+    for (let i = 0; i < 8; i++) p.poly([[-66 + i * 9.3, -56], [-56.7 + i * 9.3, -56], [-57 + i * 9.3, -47], [-65.7 + i * 9.3, -47]], i % 2 ? 0xffffff : c.base); // awning
+    p.arch(rx, sl - 2, v.wheelRadius[0] + 3); p.arch(fx, sl - 2, v.wheelRadius[1] + 3);
+    p.light(71, -12); p.tail(-78, -14);
+    return { body: { x: -75, y: -24, w: 150, h: 36 }, decal: { x: 0, y: -8, s: 1 } };
+  },
+  lorry(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, GOLD = 0xf6b81c, RED = 0xd8412f, TEAL = 0x0e5a5e, CREAM = 0xfff1d0;
+    p.rect(-102, 4, 204, 12, DARK, 3);
+    // cargo box with painted panels
+    p.rect(-103, -62, 132, 70, c.base, 3); p.rect(-103, -66, 132, 6, TEAL, 2);
+    for (let i = 0; i < 3; i++) {
+      const x = -97 + i * 42;
+      p.rect(x, -54, 37, 46, i % 2 ? TEAL : RED, 3); p.rect(x + 3, -51, 31, 40, CREAM, 2);
+      if (i === 1) { p.circle(x + 18, -30, 11, GOLD); p.circle(x + 18, -30, 7, RED); p.circle(x + 18, -30, 3, CREAM); }
+      else { for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; p.circle(x + 18 + Math.cos(a) * 8, -31 + Math.sin(a) * 8, 4.5, i ? 0x2f6fd6 : 0xe0399b); } p.circle(x + 18, -31, 4, GOLD); }
+    }
+    for (let i = 0; i < 14; i++) p.poly([[-102 + i * 9.3, -4], [-92.7 + i * 9.3, -4], [-97.4 + i * 9.3, 4]], i % 2 ? GOLD : CREAM);
+    // cab with a carved crown over the windscreen
+    p.poly([[36, -76], [68, -90], [104, -76], [104, -68], [36, -68]], RED); p.circle(69, -78, 5, GOLD); p.circle(54, -75, 2.6, CREAM); p.circle(84, -75, 2.6, CREAM);
+    p.rect(34, -70, 68, 10, c.base, 4); p.rect(34, -64, 9, 48, c.base); p.rect(92, -64, 9, 48, c.base);
+    p.glass([[43, -60], [92, -60], [92, -26], [43, -26]], 0.35);
+    p.rect(34, -26, 69, 42, c.base, 5); p.rect(38, -23, 61, 4, c.light, 2);
+    for (let i = 0; i < 4; i++) p.rect(82, -14 + i * 5, 18, 2.4, CREAM, 1);
+    p.rect(34, 8, 72, 7, GOLD, 2); p.line(100, -34, 108, -40, 2.5, DARK); p.rect(106, -50, 5, 14, DARK, 2);
+    p.arch(rx, sl - 2, v.wheelRadius[0] + 3); p.arch(fx, sl - 2, v.wheelRadius[1] + 3);
+    p.light(101, -2); p.tail(-106, -8, 10);
+    return { body: { x: 34, y: -24, w: 46, h: 30 }, decal: { x: 54, y: -8, s: 0.8 } };
+  },
+  ambulance(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, RED = 0xd8342c;
+    p.rect(-78, -68, 98, 84, c.base, 7); p.rect(-74, -65, 88, 5, c.light, 2);
+    p.rect(14, -66, 46, 9, c.base, 5); p.rect(14, -60, 8, 40, c.base); p.poly([[52, -62], [60, -62], [74, -26], [66, -26]], c.base);
+    p.glass([[22, -57], [53, -57], [66, -26], [22, -26]], 0.35); p.rect(14, -26, 64, 42, c.base, 6);
+    p.rect(-78, -12, 156, 9, RED); p.rect(-78, 1, 156, 3, 0xf2b416);
+    p.rect(-52, -50, 30, 30, 0xffffff, 4); p.rect(-41, -47, 8, 24, 0x1f7a4a, 1); p.rect(-49, -39, 24, 8, 0x1f7a4a, 1);
+    p.glass([[-12, -54], [8, -54], [8, -32], [-12, -32]], 0.5);
+    p.rect(-6, -75, 34, 7, DARK, 2); p.circle(2, -76, 5, 0xff3b1f); p.circle(20, -76, 5, 0x3fa7ff); p.circle(2, -76, 9, 0xff3b1f, 0.25); p.circle(20, -76, 9, 0x3fa7ff, 0.25);
+    p.arch(rx, sl - 2, v.wheelRadius[0] + 3); p.arch(fx, sl - 2, v.wheelRadius[1] + 3);
+    p.light(74, -16); p.tail(-81, -22, 12);
+    return { body: { x: -78, y: -20, w: 92, h: 34 }, decal: { x: 34, y: 8, s: 0.6 } };
+  },
+  digger(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength;
+    p.path([[-60, -18], [-92, -58], [-104, -20]], 9, c.dark); p.circle(-92, -58, 5, STEEL); p.poly([[-114, -22], [-96, -22], [-94, -4], [-108, 2], [-116, -8]], DARK); // back hoe
+    p.rect(-74, -18, 146, 34, c.base, 7); p.rect(-70, -16, 138, 5, c.light, 2); p.rect(-74, 6, 146, 10, DARK, 3);
+    p.rect(20, -34, 48, 22, c.base, 6); for (let i = 0; i < 4; i++) p.rect(28 + i * 9, -29, 5, 12, DARK, 1);
+    p.rect(34, -56, 5, 24, GREY, 2);
+    p.rect(-42, -84, 64, 8, c.base, 4); p.rect(-40, -80, 7, 66, DARK); p.rect(12, -80, 7, 66, DARK); // tall cab
+    p.glass([[-33, -76], [12, -76], [12, -26], [-33, -26]], 0.3); p.rect(-42, -26, 62, 12, c.base, 2);
+    p.circle(-10, -88, 5, 0xff9a1f); p.circle(-10, -88, 9, 0xff9a1f, 0.25);
+    p.line(40, -8, 84, 6, 8, c.dark); p.line(40, -8, 78, -14, 4, STEEL); p.poly([[80, -20], [98, -22], [92, -8], [106, 14], [84, 14]], DARK); for (let i = 0; i < 3; i++) p.rect(90 + i * 6, 13, 3, 4, STEEL); // bucket
+    p.arch(rx, sl - 2, v.wheelRadius[0] + 2); p.arch(fx, sl - 2, v.wheelRadius[1] + 2);
+    p.light(66, -26, 3.5); p.tail(-77, -12);
+    return { body: { x: -74, y: -18, w: 94, h: 24 }, decal: { x: 0, y: -4, s: 0.8 } };
+  },
+  hotrod(p, c, v) {
+    const [, fx] = v.wheelX, sl = v.suspensionLength, CHROME = 0xc9cfd6;
+    p.line(fx, sl - 2, 40, 2, 4, CHROME);
+    p.poly([[-74, 4], [-68, -16], [-46, -22], [8, -20], [8, 11], [-70, 11]], c.base); p.line(-62, -14, 2, -16, 2.5, c.light);
+    p.rect(8, -4, 60, 12, c.dark, 3); p.poly([[60, -22], [70, -22], [72, 8], [60, 8]], CHROME); for (let i = 0; i < 4; i++) p.line(62.5 + i * 2.4, -20, 63 + i * 2.4, 5, 0.9, DARK); // grille
+    p.rect(14, -20, 42, 18, 0x4a4f57, 3); for (let i = 0; i < 4; i++) { p.rect(16 + i * 10, -30, 7, 12, CHROME, 2); p.line(20 + i * 10, -6, 12 + i * 8, 10, 3, CHROME); } p.rect(22, -40, 26, 10, c.base, 4); // blower and pipes
+    p.rect(-46, -54, 44, 7, c.base, 5); p.poly([[-46, -52], [-39, -52], [-50, -18], [-60, -18]], c.base); p.poly([[-8, -52], [-1, -50], [6, -18], [-1, -18]], c.base);
+    p.glass([[-39, -47], [-9, -47], [-1, -19], [-49, -19]], 0.35);
+    for (let i = 0; i < 4; i++) p.poly([[8 - i * 15, 8], [8 - i * 15, -8 + (i % 2) * 5], [-14 - i * 15, 3]], i % 2 ? 0xffb21c : 0xff7a1f); // flames
+    p.light(74, -12, 4.5); p.tail(-76, -8, 7);
+    return { body: { x: -70, y: -20, w: 76, h: 28 }, decal: { x: -58, y: -6, s: 0.6 } };
+  },
+  dragster(p, c, v) {
+    const [, fx] = v.wheelX, sl = v.suspensionLength, CHROME = 0xc9cfd6;
+    p.line(-86, -8, -92, -54, 3.5, DARK); p.line(-70, -8, -78, -54, 3.5, DARK); p.poly([[-112, -60], [-64, -56], [-64, -50], [-112, -52]], c.base); p.rect(-114, -64, 5, 16, c.dark, 1); // wing
+    p.line(fx, sl - 2, 74, 0, 3, CHROME);
+    p.poly([[-92, 6], [-86, -14], [-34, -18], [6, -14], [100, -3], [106, 3], [100, 7], [-90, 8]], c.base); p.line(-20, -13, 92, -1, 2.5, c.light); p.poly([[-90, 2], [104, 3], [100, 7], [-90, 8]], c.dark);
+    p.rect(-72, -32, 32, 18, 0x4a4f57, 3); for (let i = 0; i < 4; i++) p.line(-68 + i * 8, -22, -76 + i * 8, -40, 3.5, CHROME); p.rect(-62, -40, 18, 9, c.base, 3);
+    p.path([[-40, -14], [-34, -46], [-10, -46], [2, -12]], 3.5, DARK);
+    for (let i = 0; i < 6; i++) p.rect(34 + i * 7, -3 + i * 0.6, 3.5, 5, i % 2 ? 0xffffff : DARK);
+    p.tail(-94, -6, 7);
+    return { body: { x: -34, y: -12, w: 60, h: 14 }, decal: { x: 20, y: -3, s: 0.6 } };
+  },
+  rover(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, FOIL = 0xe3b23c;
+    p.line(rx, sl - 2, -26, 2, 5, STEEL); p.line(fx, sl - 2, 26, 2, 5, STEEL); p.line(rx, sl - 2, -58, -4, 3, STEEL); p.line(fx, sl - 2, 58, -4, 3, STEEL);
+    p.poly([[-70, -14], [70, -14], [62, 12], [-62, 12]], FOIL); for (let i = 0; i < 9; i++) p.poly([[-64 + i * 14, -12], [-54 + i * 14, -12], [-60 + i * 14, 8]], i % 2 ? 0xf8d676 : 0xb98a22); // crinkled foil
+    p.rect(-72, -20, 144, 8, c.base, 3); p.rect(-68, -19, 136, 2.5, c.light, 1);
+    p.path([[-34, -20], [-30, -50], [-12, -62], [18, -62], [36, -50], [42, -20]], 5, c.base); p.glass([[-30, -22], [-26, -48], [-10, -58], [16, -58], [32, -48], [38, -22]], 0.28);
+    p.line(-52, -20, -52, -56, 2.5, STEEL); p.poly([[-68, -72], [-40, -58], [-46, -52], [-64, -60]], c.base); p.line(-54, -62, -60, -76, 1.5, DARK); p.circle(-60, -77, 2, 0xd8342c); // dish
+    p.poly([[46, -30], [74, -38], [76, -34], [48, -26]], 0x24408a); p.line(60, -32, 60, -20, 2, STEEL); // solar panel
+    p.light(68, -8, 3.5); p.tail(-74, -12, 7);
+    return { body: { x: -70, y: -20, w: 140, h: 8 }, decal: { x: 0, y: -1, s: 0.8 } };
+  },
+  rocket(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, GOLD = 0xf6b81c;
+    p.poly([[-100, -16], [-86, -12], [-86, 6], [-100, 10]], 0x4a4f57); p.poly([[-118, -3], [-100, -12], [-100, 6]], 0xffb21c); p.poly([[-110, -3], [-100, -8], [-100, 2]], 0xfff3a0); // nozzle and glow
+    p.poly([[-88, -14], [-104, -48], [-84, -46], [-50, -18]], c.dark); p.poly([[-84, 4], [-96, 18], [-60, 10]], c.dark); // fins
+    p.poly([[-88, -14], [-60, -20], [40, -20], [72, -14], [96, -2], [74, 8], [40, 12], [-60, 12], [-88, 8]], c.base);
+    p.poly([[58, -17], [72, -14], [96, -2], [74, 8], [58, 10]], GOLD); p.rect(-60, -20, 9, 32, GOLD); p.line(-46, -15, 52, -15, 3, c.light);
+    for (let i = 0; i < 5; i++) p.circle(-36 + i * 20, 5, 2.4, GOLD);
+    p.path([[-20, -20], [-12, -46], [14, -48], [36, -20]], 4, c.dark); p.glass([[-16, -20], [-9, -43], [12, -45], [31, -20]], 0.33);
+    p.arch(rx, sl - 2, v.wheelRadius[0] + 2); p.arch(fx, sl - 2, v.wheelRadius[1] + 2);
+    p.light(80, -6, 3);
+    return { body: { x: -50, y: -18, w: 100, h: 26 }, decal: { x: 0, y: -5, s: 0.8 } };
+  },
+  king(p, c, v) {
+    const [rx, fx] = v.wheelX, sl = v.suspensionLength, GOLD = 0xf6b81c, RED = 0xc93422, TEAL = 0x0e5a5e;
+    p.rect(-80, 6, 160, 12, DARK, 3); p.line(rx, 10, rx, sl - 6, 7, STEEL); p.line(fx, 10, fx, sl - 6, 7, STEEL);
+    p.poly([[-88, -20], [-76, -28], [56, -28], [86, -12], [90, 10], [-88, 10]], c.base); p.poly([[-88, 0], [89, 0], [90, 10], [-88, 10]], c.dark); p.line(-74, -23, 54, -23, 3.5, c.light);
+    for (let i = 0; i < 11; i++) p.poly([[-84 + i * 15, -10], [-69 + i * 15, -10], [-76.5 + i * 15, -1]], i % 2 ? RED : TEAL);
+    p.rect(-26, -72, 78, 9, c.base, 5); p.rect(-26, -68, 9, 44, c.base); p.poly([[40, -66], [50, -66], [62, -26], [53, -26]], c.base);
+    p.glass([[-17, -63], [41, -63], [53, -29], [-17, -29]], 0.33);
+    p.poly([[-16, -72], [-20, -94], [-6, -83], [4, -100], [14, -83], [28, -94], [24, -72]], GOLD); p.circle(4, -80, 4, RED); p.circle(-9, -78, 2.6, 0x2fc79a); p.circle(17, -78, 2.6, 0x2fc79a); // crown
+    p.rect(-74, -50, 40, 24, c.dark, 4); p.rect(-70, -46, 32, 5, GOLD, 2); p.line(-80, -26, -84, -92, 2, DARK); p.poly([[-84, -92], [-112, -84], [-83, -76]], RED); // flag
+    for (let i = 0; i < 3; i++) p.poly([[88, -10 + i * 7], [104, -7 + i * 7], [88, -4 + i * 7]], STEEL); // ram
+    p.light(82, -14, 4.5); p.tail(-91, -16, 10);
+    return { body: { x: -86, y: -26, w: 140, h: 16 }, decal: { x: -54, y: -34, s: 0.8 } };
+  },
 };
 
 function skin(p: Pen, kind: string, b: Drawn['body'], c: Paint): void {

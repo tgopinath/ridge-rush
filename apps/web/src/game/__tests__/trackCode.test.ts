@@ -45,7 +45,7 @@ describe('old slider codes', () => {
   });
 
   it('reject malformed codes', () => {
-    for (const bad of ['', '9.1.111111', '1.1234567.111111', '1.1.11111', 'abc', '1.1.1111111']) expect(decodeTrack(bad)).toBeNull();
+    for (const bad of ['', '16.1.111111', '99.1.111111', '1.1234567.111111', '1.1.11111', 'abc', '1.1.1111111']) expect(decodeTrack(bad)).toBeNull();
   });
 });
 

@@ -1,9 +1,9 @@
 import type { WorldDef } from '../types/game';
 
-/** Phase 4 ships 4 worlds. The other 8 from the plan arrive in Phase 7. */
+/** Track codes store a world's place in this list, so new worlds only ever go at the end. Menus use WORLDS_BY_DIFFICULTY. */
 export const WORLDS: WorldDef[] = [
   {
-    id: 'green-hills', name: 'Green Hills', blurb: 'Tea gardens and a winding ghat road. A gentle place to learn.', price: 0, seed: 20261202,
+    id: 'green-hills', difficulty: 1, minPower: 0, name: 'Green Hills', blurb: 'Tea gardens and a winding ghat road. A gentle place to learn.', price: 0, seed: 20261202,
     gravity: 1.35, groundFriction: 1.0, coinMultiplier: 1,
     shape: { roll: 1, hills: 1, bumps: 1, climb: 1, ramps: 1, craters: 0 },
     palette: { skyTop: 0x1f7a7d, skyBottom: 0xffd9a0, farHills: 0x6f9c93, nearHills: 0x2c6e5e, soilTop: 0xc9a27a, dirt: 0xb5885f, dirtDark: 0x5b3a2c, deep: 0x3d2620,
@@ -12,7 +12,7 @@ export const WORLDS: WorldDef[] = [
     tufts: false, sky: 'sun', stars: false, birds: true, wind: 0.3, snowfall: false, physicsNote: 'Normal grip and gravity',
   },
   {
-    id: 'desert', name: 'Desert Dunes', blurb: 'Long sandy dunes and big jumps. Sand is a little slippery.', price: 4000, seed: 7741,
+    id: 'desert', difficulty: 3, minPower: 130, name: 'Desert Dunes', blurb: 'Long sandy dunes and big jumps. Sand is a little slippery.', price: 4000, seed: 7741,
     gravity: 1.35, groundFriction: 0.78, coinMultiplier: 1.2,
     shape: { roll: 1.25, hills: 0.7, bumps: 0.5, climb: 1.2, ramps: 1.4, craters: 0 },
     palette: { skyTop: 0x8c2f4b, skyBottom: 0xffb061, farHills: 0xd4694f, nearHills: 0xa8442f, soilTop: 0xf0b56a, dirt: 0xdb9650, dirtDark: 0x8a4326, deep: 0x5e2a1c,
@@ -21,7 +21,7 @@ export const WORLDS: WorldDef[] = [
     tufts: false, sky: 'sun', stars: false, birds: true, wind: 0.6, snowfall: false, physicsNote: 'Sand: 78% grip',
   },
   {
-    id: 'snow', name: 'Snow Mountains', blurb: 'Icy slopes where grip is precious. Snowmobiles shine.', price: 12000, seed: 99120,
+    id: 'snow', difficulty: 4, minPower: 190, name: 'Snow Mountains', blurb: 'Icy slopes where grip is precious. Snowmobiles shine.', price: 12000, seed: 99120,
     gravity: 1.35, groundFriction: 0.42, coinMultiplier: 1.5,
     shape: { roll: 1.1, hills: 1.2, bumps: 0.8, climb: 1.3, ramps: 1, craters: 0 },
     palette: { skyTop: 0x2c4f7c, skyBottom: 0xf6cfcf, farHills: 0xa9b8d6, nearHills: 0x6f8bb5, soilTop: 0xb9c9de, dirt: 0x9fb2cd, dirtDark: 0x4d6488, deep: 0x31456a,
@@ -30,7 +30,7 @@ export const WORLDS: WorldDef[] = [
     tufts: false, sky: 'pale-sun', stars: false, birds: false, wind: 0.8, snowfall: true, physicsNote: 'Ice: 42% grip',
   },
   {
-    id: 'moon', name: 'Moon Mission', blurb: 'Low gravity, huge jumps and craters. Flip carefully.', price: 30000, seed: 1969,
+    id: 'moon', difficulty: 5, minPower: 270, name: 'Moon Mission', blurb: 'Low gravity, huge jumps and craters. Flip carefully.', price: 30000, seed: 1969,
     gravity: 0.5, groundFriction: 0.9, coinMultiplier: 2,
     shape: { roll: 0.9, hills: 1, bumps: 0.6, climb: 0.8, ramps: 1.6, craters: 1 },
     palette: { skyTop: 0x0b0820, skyBottom: 0x4a2a63, farHills: 0x3d3163, nearHills: 0x57457f, soilTop: 0xa79cc4, dirt: 0x8d82ad, dirtDark: 0x3f3560, deep: 0x272042,
@@ -38,7 +38,105 @@ export const WORLDS: WorldDef[] = [
     decor: [{ key: 'moon-rock', weight: 55, sway: 0 }, { key: 'flag', weight: 4, sway: 0 }, { key: 'antenna', weight: 6, sway: 0 }],
     tufts: false, sky: 'moon-night', stars: true, birds: false, wind: 0, snowfall: false, physicsNote: 'Gravity 37%',
   },
+  {
+    id: 'beach', difficulty: 2, minPower: 110, name: 'Palm Beach', blurb: 'Sea breeze, soft sand and coconut palms.', price: 3000, seed: 31877,
+    gravity: 1.35, groundFriction: 0.85, coinMultiplier: 1.1,
+    shape: { roll: 0.9, hills: 0.8, bumps: 0.6, climb: 0.8, ramps: 1.1, craters: 0 },
+    palette: { skyTop: 0x1aa3c8, skyBottom: 0xffe7b0, farHills: 0x6fc6cf, nearHills: 0x2f9c8f, soilTop: 0xf7dca0, dirt: 0xeec77f, dirtDark: 0xa87545, deep: 0x6d4a2e, lipDark: 0x7a5230, grass: 0xb58a55, grassLight: 0xfff3d0, dust: 0xf6e2b4, stone: 0xd9a86a },
+    decor: [{ key: 'coco', weight: 40, sway: 0.04 }, { key: 'bush', weight: 20, sway: 0.05 }, { key: 'hut', weight: 8, sway: 0 }, { key: 'flowers', weight: 20, sway: 0.14 }, { key: 'rock', weight: 12, sway: 0 }],
+    tufts: false, sky: 'sun', stars: false, birds: true, wind: 0.6, snowfall: false, physicsNote: 'Sand: 85% grip',
+  },
+  {
+    id: 'jungle', difficulty: 4, minPower: 160, name: 'Monkey Jungle', blurb: 'Muddy trails under giant leaves.', price: 8000, seed: 55012,
+    gravity: 1.35, groundFriction: 0.7, coinMultiplier: 1.4,
+    shape: { roll: 1.1, hills: 1.2, bumps: 1.2, climb: 1, ramps: 1.1, craters: 0 },
+    palette: { skyTop: 0x0d5c4a, skyBottom: 0xc9e58a, farHills: 0x3f8f5e, nearHills: 0x1c5b3a, soilTop: 0x7a5a34, dirt: 0x664626, dirtDark: 0x3a2716, deep: 0x25180e, lipDark: 0x1f2a16, grass: 0x4a5a26, grassLight: 0xa6d05a, dust: 0x9a7b4a, stone: 0x6b6a3c },
+    decor: [{ key: 'coco', weight: 25, sway: 0.04 }, { key: 'tree', weight: 30, sway: 0.025 }, { key: 'mushroom', weight: 15, sway: 0 }, { key: 'bush', weight: 30, sway: 0.05 }],
+    tufts: false, sky: 'sun', stars: false, birds: true, wind: 0.3, snowfall: true, flakeTint: 0xc8f06a, physicsNote: 'Mud: 70% grip',
+  },
+  {
+    id: 'canyon', difficulty: 5, minPower: 230, name: 'Red Canyon', blurb: 'Deep drops between towers of red rock.', price: 16000, seed: 80421,
+    gravity: 1.35, groundFriction: 0.9, coinMultiplier: 1.7,
+    shape: { roll: 1.35, hills: 1.1, bumps: 0.8, climb: 1.2, ramps: 1.5, craters: 0 },
+    palette: { skyTop: 0xb5432e, skyBottom: 0xffcf8a, farHills: 0xc9573a, nearHills: 0x8c2f26, soilTop: 0xe08a55, dirt: 0xc96b40, dirtDark: 0x7a3324, deep: 0x4a1d18, lipDark: 0x5a2a1e, grass: 0x8a4630, grassLight: 0xffd9a0, dust: 0xf0b080, stone: 0xb0573a },
+    decor: [{ key: 'hoodoo', weight: 35, sway: 0 }, { key: 'cactus', weight: 20, sway: 0 }, { key: 'desert-bush', weight: 20, sway: 0.04 }, { key: 'bones', weight: 10, sway: 0 }, { key: 'rock', weight: 15, sway: 0 }],
+    tufts: false, sky: 'sun', stars: false, birds: true, wind: 0.7, snowfall: false, physicsNote: 'Rock: 90% grip',
+  },
+  {
+    id: 'haunted', difficulty: 6, minPower: 320, name: 'Haunted Woods', blurb: 'Bare trees, lanterns and things that hum.', price: 24000, seed: 66613,
+    gravity: 1.35, groundFriction: 0.75, coinMultiplier: 1.9,
+    shape: { roll: 1, hills: 1.3, bumps: 1.3, climb: 1, ramps: 1.2, craters: 0.3 },
+    palette: { skyTop: 0x1b1236, skyBottom: 0x7a4a86, farHills: 0x3d2a5e, nearHills: 0x2a1b45, soilTop: 0x5a4a5e, dirt: 0x4a3b50, dirtDark: 0x2a1f33, deep: 0x191223, lipDark: 0x17101f, grass: 0x3a2d48, grassLight: 0xb78ae0, dust: 0x9a86a8, stone: 0x5d4f6d },
+    decor: [{ key: 'dead-tree', weight: 45, sway: 0.015 }, { key: 'lantern', weight: 20, sway: 0.03 }, { key: 'mushroom', weight: 15, sway: 0 }, { key: 'rock', weight: 20, sway: 0 }],
+    tufts: false, sky: 'moon-night', stars: true, birds: false, wind: 0.5, snowfall: false, physicsNote: 'Damp leaves: 75% grip',
+  },
+  {
+    id: 'monsoon', difficulty: 6, minPower: 380, name: 'Monsoon Ghats', blurb: 'Sheets of rain on a road that keeps climbing.', price: 32000, seed: 90210,
+    gravity: 1.35, groundFriction: 0.55, coinMultiplier: 2.1,
+    shape: { roll: 1.2, hills: 1.2, bumps: 1, climb: 1.6, ramps: 1, craters: 0 },
+    palette: { skyTop: 0x34495a, skyBottom: 0x9fb4b0, farHills: 0x5a7a80, nearHills: 0x2f5a55, soilTop: 0x7a5c48, dirt: 0x66493a, dirtDark: 0x3a2a24, deep: 0x261b18, lipDark: 0x23262b, grass: 0x3c4148, grassLight: 0xdfeaf0, dust: 0xa9b7ba, stone: 0x5f6d70 },
+    decor: [{ key: 'tree', weight: 30, sway: 0.05 }, { key: 'pine', weight: 20, sway: 0.05 }, { key: 'bush', weight: 30, sway: 0.1 }, { key: 'rock', weight: 20, sway: 0 }],
+    tufts: false, sky: 'pale-sun', stars: false, birds: false, wind: 1, snowfall: false, rain: true, physicsNote: 'Wet road: 55% grip',
+  },
+  {
+    id: 'volcano', difficulty: 7, minPower: 470, name: 'Fire Mountain', blurb: 'Glowing cracks, ash in the air, no soft landings.', price: 48000, seed: 12012,
+    gravity: 1.35, groundFriction: 0.85, coinMultiplier: 2.4,
+    shape: { roll: 1.3, hills: 1.3, bumps: 1.1, climb: 1.4, ramps: 1.4, craters: 0.7 },
+    palette: { skyTop: 0x2a0f14, skyBottom: 0xe2552a, farHills: 0x5a2320, nearHills: 0x35151a, soilTop: 0x4a3a3c, dirt: 0x3a2c30, dirtDark: 0x1e1518, deep: 0x5e1408, lipDark: 0x160f12, grass: 0x2e2226, grassLight: 0xff7a2a, dust: 0x8a6a64, stone: 0x57474a },
+    decor: [{ key: 'lava-rock', weight: 55, sway: 0 }, { key: 'dead-tree', weight: 20, sway: 0.01 }, { key: 'rock', weight: 25, sway: 0 }],
+    tufts: false, sky: 'pale-sun', stars: false, birds: false, wind: 0.7, snowfall: true, flakeTint: 0xff8a3a, physicsNote: 'Cinders: 85% grip',
+  },
+  {
+    id: 'mars', difficulty: 8, minPower: 600, name: 'Mars Base', blurb: 'Rust-red dust and long, floating jumps.', price: 70000, seed: 40404,
+    gravity: 0.75, groundFriction: 0.8, coinMultiplier: 2.8,
+    shape: { roll: 1.2, hills: 1.2, bumps: 1, climb: 1.1, ramps: 1.7, craters: 1 },
+    palette: { skyTop: 0x5a2a22, skyBottom: 0xf0a070, farHills: 0xa8502e, nearHills: 0x7c3522, soilTop: 0xd07a48, dirt: 0xb86238, dirtDark: 0x6e2e1e, deep: 0x421a12, lipDark: 0x4a2016, grass: 0x8a4028, grassLight: 0xffc79a, dust: 0xe8a878, stone: 0xa05030 },
+    decor: [{ key: 'moon-rock', weight: 40, sway: 0 }, { key: 'hoodoo', weight: 20, sway: 0 }, { key: 'antenna', weight: 10, sway: 0 }, { key: 'dome', weight: 10, sway: 0 }],
+    tufts: false, sky: 'pale-sun', stars: true, birds: false, wind: 0.4, snowfall: false, physicsNote: 'Gravity 55%',
+  },
+  {
+    id: 'glacier', difficulty: 8, minPower: 760, name: 'Blue Glacier', blurb: 'Mirror ice. Brake early, then earlier.', price: 95000, seed: 71717,
+    gravity: 1.35, groundFriction: 0.32, coinMultiplier: 3.1,
+    shape: { roll: 1.3, hills: 1.3, bumps: 0.8, climb: 1.5, ramps: 1.2, craters: 0.4 },
+    palette: { skyTop: 0x0f3a6a, skyBottom: 0xbfeaf5, farHills: 0x7fb6dc, nearHills: 0x4a86ba, soilTop: 0x9fdcf2, dirt: 0x7fc4e4, dirtDark: 0x2f6c9c, deep: 0x1c4870, lipDark: 0x3a7aa8, grass: 0xb8ecfa, grassLight: 0xffffff, dust: 0xe8fbff, stone: 0x6aa8cc },
+    decor: [{ key: 'ice-rock', weight: 30, sway: 0 }, { key: 'crystal', weight: 30, sway: 0 }, { key: 'snow-pine', weight: 20, sway: 0.02 }, { key: 'snowman', weight: 4, sway: 0 }],
+    tufts: false, sky: 'pale-sun', stars: false, birds: false, wind: 1, snowfall: true, physicsNote: 'Glacier ice: 32% grip',
+  },
+  {
+    id: 'crystal', difficulty: 9, minPower: 900, name: 'Crystal Caves', blurb: 'Glittering, narrow-minded and full of holes.', price: 130000, seed: 23571,
+    gravity: 1.2, groundFriction: 0.7, coinMultiplier: 3.5,
+    shape: { roll: 1.2, hills: 1.5, bumps: 1.3, climb: 1.2, ramps: 1.4, craters: 1 },
+    palette: { skyTop: 0x120a3a, skyBottom: 0x5a2f9a, farHills: 0x3a2478, nearHills: 0x26165a, soilTop: 0x5a48a0, dirt: 0x463788, dirtDark: 0x251a58, deep: 0x150e3a, lipDark: 0x1a1244, grass: 0x3a2c80, grassLight: 0x7af0ff, dust: 0xb7a4ff, stone: 0x6a58c0 },
+    decor: [{ key: 'crystal', weight: 60, sway: 0 }, { key: 'mushroom', weight: 20, sway: 0 }, { key: 'moon-rock', weight: 20, sway: 0 }],
+    tufts: false, sky: 'moon-night', stars: true, birds: false, wind: 0.1, snowfall: true, flakeTint: 0x9af0ff, physicsNote: 'Smooth stone: 70% grip',
+  },
+  {
+    id: 'neon', difficulty: 9, minPower: 1100, name: 'Neon City', blurb: 'Rooftop ramps, hot signs and very hard streets.', price: 180000, seed: 88088,
+    gravity: 1.45, groundFriction: 1, coinMultiplier: 4,
+    shape: { roll: 1.1, hills: 1.5, bumps: 1.2, climb: 1.3, ramps: 2, craters: 0.6 },
+    palette: { skyTop: 0x0a0f2e, skyBottom: 0xd0359a, farHills: 0x22245e, nearHills: 0x14163f, soilTop: 0x2e3260, dirt: 0x23264e, dirtDark: 0x12142f, deep: 0x0a0b1e, lipDark: 0x0c0e24, grass: 0x1f2350, grassLight: 0x2de0ff, dust: 0x8f96e0, stone: 0x3f4688 },
+    decor: [{ key: 'neon-post', weight: 50, sway: 0 }, { key: 'antenna', weight: 20, sway: 0 }, { key: 'dome', weight: 10, sway: 0 }],
+    tufts: false, sky: 'moon-night', stars: true, birds: false, wind: 0.3, snowfall: false, physicsNote: 'Gravity 107%',
+  },
+  {
+    id: 'storm', difficulty: 10, minPower: 1400, name: 'Asteroid Run', blurb: 'Barely any gravity and nothing but craters.', price: 260000, seed: 99999,
+    gravity: 0.4, groundFriction: 0.75, coinMultiplier: 4.6,
+    shape: { roll: 1.2, hills: 1.5, bumps: 1, climb: 1.1, ramps: 2, craters: 1.6 },
+    palette: { skyTop: 0x050510, skyBottom: 0x2c1c50, farHills: 0x2b2745, nearHills: 0x1f1c36, soilTop: 0x6a647e, dirt: 0x565069, dirtDark: 0x2c283c, deep: 0x1a1726, lipDark: 0x211d30, grass: 0x4a445e, grassLight: 0xffd27a, dust: 0xb8b0cc, stone: 0x7a7390 },
+    decor: [{ key: 'moon-rock', weight: 60, sway: 0 }, { key: 'crystal', weight: 15, sway: 0 }, { key: 'flag', weight: 4, sway: 0 }],
+    tufts: false, sky: 'moon-night', stars: true, birds: false, wind: 0, snowfall: false, physicsNote: 'Gravity 30%',
+  },
+  {
+    id: 'summit', difficulty: 10, minPower: 1750, name: 'Roof of the World', blurb: 'The last road. Thin air, black ice, endless climb.', price: 400000, seed: 88481,
+    gravity: 1.5, groundFriction: 0.45, coinMultiplier: 5.5,
+    shape: { roll: 1.4, hills: 1.6, bumps: 1.4, climb: 2, ramps: 1.6, craters: 0.8 },
+    palette: { skyTop: 0x0b1c4a, skyBottom: 0xffb48a, farHills: 0x6a7fb8, nearHills: 0x3f5590, soilTop: 0x8f9cc0, dirt: 0x7483ab, dirtDark: 0x38466e, deep: 0x212b4a, lipDark: 0x2e3a60, grass: 0xdfe8fa, grassLight: 0xffffff, dust: 0xf0f5ff, stone: 0x6b7ba6 },
+    decor: [{ key: 'snow-pine', weight: 25, sway: 0.03 }, { key: 'prayer-flags', weight: 20, sway: 0.05 }, { key: 'ice-rock', weight: 35, sway: 0 }, { key: 'snow-bush', weight: 20, sway: 0.02 }],
+    tufts: false, sky: 'pale-sun', stars: true, birds: false, wind: 1, snowfall: true, physicsNote: 'Black ice: 45% grip',
+  },
 ];
 
 export const WORLD_BY_ID: Record<string, WorldDef> = Object.fromEntries(WORLDS.map((w) => [w.id, w]));
 export const GREEN_HILLS = WORLDS[0];
+/** Easiest first, for menus. */
+export const WORLDS_BY_DIFFICULTY: WorldDef[] = [...WORLDS].sort((a, b) => a.difficulty - b.difficulty || a.minPower - b.minPower);

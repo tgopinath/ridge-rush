@@ -32,11 +32,11 @@ export function landing(impact: number, tilt: number): { axle: number; fatal: bo
   return { axle: 0.04 + 0.5 * Math.pow((hit - DAMAGE.safeImpact) / 7, 1.4), fatal: hit >= DAMAGE.fatalImpact };
 }
 
-/** Damage each wheel takes from a rock or pothole at a given speed. */
-export function hazardHit(speed: number): { tyres: number; axle: number } {
+/** Damage each wheel takes from a rock or pothole at a given speed. Bigger ones hurt more. */
+export function hazardHit(speed: number, size = 1): { tyres: number; axle: number } {
   const over = Math.abs(speed) - DAMAGE.safeHazardSpeed;
   if (over <= 0) return { tyres: 0, axle: 0 };
-  const d = 0.05 + over * 0.022;
+  const d = (0.05 + over * 0.022) * size;
   return { tyres: d, axle: d * 0.45 };
 }
 

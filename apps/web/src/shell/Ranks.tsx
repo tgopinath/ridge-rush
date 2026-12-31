@@ -2,7 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useProfile, fmt } from './store';
 import { audio } from '../game/audio';
 import { dailyChallenge, eventStore, weeklyEvent } from '../game/events';
-import { account, BOARDS, BOARD_BY_ID, deviceBest, eventDate, onPosted, PERIOD_LABEL, top, type Account, type Period, type TopEntry, type TopResult } from '../game/leaderboard';
+import { topRatings } from '../game/pvp/net';
+import { t } from '../i18n';
+import { available, topLive } from '../game/pvp/live';
+import { knownBoards, account, BOARDS, BOARD_BY_ID, deviceBest, eventDate, onPosted, PERIOD_LABEL, top, type Account, type Period, type TopEntry, type TopResult } from '../game/leaderboard';
+
+/** The best racers by rating, in the same shape as the distance boards. */
+async function raceBoard(): Promise<TopResult> {
+  const none: TopResult = { online: false, board: RACE_BOARD, period: 'all', entries: [], me: null, local: null, note: null };
+  try { const r = await topRatings(); return { ...none, online: true, entries: r.map((e, i) => ({ rank: i + 1, uid: e.uid, name: e.name, photo: null, value: e.r, mine: e.mine })) }; } catch { return none; }
+}
+const RACE_BOARD = 'race-rating', LIVE_BOARD = 'live-points';
+/** Points from live races. */
+async function liveBoard(): Promise<TopResult> {
+  const none: TopResult = { online: false, board: LIVE_BOARD, period: 'all', entries: [], me: null, local: null, note: null };
+  try { const r = await topLive(); return { ...none, online: true, entries: r.map((e, i) => ({ rank: i + 1, uid: e.uid, name: e.name, photo: null, value: e.pts, mine: e.mine })) }; } catch { return none; }
+}
+const isRace = (b: string) => b === RACE_BOARD || b === LIVE_BOARD;
+const MEDAL: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' };
 
 /** Global ranks: the shared Baniantree boards (games.baniantreee.com/leaderboards). */
 export function Ranks() {
@@ -16,14 +33,17 @@ export function Ranks() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
   const [who, setWho] = useState<Account | null>(null);
   const seq = useRef(0);
-  const b = BOARD_BY_ID[board];
+  const [hasLive, setHasLive] = useState(false);
+  const [known, setKnown] = useState(BOARDS);
+  useEffect(() => { void available().then(setHasLive); void knownBoards().then(setKnown); }, []);
+  const b = BOARD_BY_ID[board] ?? BOARDS[0];
   const per: Period = b.periods.includes(period) ? period : b.periods[b.periods.length - 1];
   const date = b.kind === 'daily' ? eventDate(daily) ?? undefined : b.kind === 'weekly' ? eventDate(weekly) ?? undefined : undefined;
 
   const load = useCallback(async () => {
     const my = ++seq.current;
     setStatus('loading');
-    const [r, a] = await Promise.all([top(board, per, date), account()]);
+    const [r, a] = await Promise.all([board === RACE_BOARD ? raceBoard() : board === LIVE_BOARD ? liveBoard() : top(board, per, date), account()]);
     if (my !== seq.current) return;
     setWho(a); setRes(r); setStatus(r.online ? 'ready' : 'offline');
   }, [board, per, date]);
@@ -33,6 +53,7 @@ export function Ranks() {
 
   /** Best this device knows about: the SDK's copy, else the game's own bests. */
   const localBest = (): number | null => {
+    if (isRace(board)) return null;
     const s = deviceBest(board, per, date);
     if (typeof s === 'number') return s;
     if (b.kind === 'daily') return ev.best[daily.id] || null;
@@ -44,25 +65,25 @@ export function Ranks() {
   const pickPeriod = (x: Period) => { audio.click(); setPeriod(x); };
   const row = (r: TopEntry) => (
     <div key={`${r.uid}-${r.rank}`} className={`lb-row ${r.mine ? 'mine' : ''} ${r.rank <= 3 ? `top${r.rank}` : ''}`}>
-      <span className="lb-pos">{r.rank}</span>
+      <span className="lb-pos">{MEDAL[r.rank] ?? r.rank}</span>
       {r.photo ? <img className="lb-av" src={r.photo} alt="" referrerPolicy="no-referrer" width={34} height={34} /> : <span className="lb-av" aria-hidden>{(r.name.replace(/^Player /, '')[0] ?? '?').toUpperCase()}</span>}
-      <span className="lb-n">{r.name}{r.mine ? ' (you)' : ''}</span>
-      <span className="lb-v">{fmt(r.value)}<small>m</small></span>
+      <span className="lb-n">{r.name}{r.mine ? ` (${t('You')})` : ''}</span>
+      <span className="lb-v">{fmt(r.value)}{!isRace(board) && <small>m</small>}</span>
     </div>
   );
 
   let list: ReactNode;
-  if (status === 'loading') list = <p className="muted lb-empty">Loading…</p>;
+  if (status === 'loading') list = <p className="muted lb-empty">{t('Loading…')}</p>;
   else if (status === 'offline' || !res) {
     const best = localBest();
     list = (
       <div className="pcard lb-off">
-        <b>You’re offline</b>
-        <p className="muted small">{best != null ? <>Your best on this device{per === 'all' ? '' : ` ${PERIOD_LABEL[per].toLowerCase()}`}: <b>{fmt(best)} m</b>. </> : null}Your runs are kept here and post to the global board when you’re back online.</p>
-        <button className="btn" onClick={() => void load()}>Try again</button>
+        <b>📡 {t('You’re offline')}</b>
+        {best != null && <p>{t('BEST')} <b>{fmt(best)} m</b></p>}
+        <button className="btn" onClick={() => void load()}>{t('Try again')}</button>
       </div>
     );
-  } else if (!res.entries.length) list = <p className="muted lb-empty">No runs {per === 'all' ? 'yet' : PERIOD_LABEL[per].toLowerCase()}. Be the first!</p>;
+  } else if (!res.entries.length) list = <p className="muted lb-empty">{t('No runs yet. Be the first!')}</p>;
   else {
     const mine = res.entries.some((e) => e.mine);
     list = (
@@ -73,25 +94,25 @@ export function Ranks() {
     );
   }
 
+  const me = status === 'ready' && res ? res.entries.find((e) => e.mine)?.rank ?? res.me?.rank ?? null : null;
   return (
     <div className="ranks">
-      <section className="pcard lb-head">
-        <b>Global ranks</b>
-        <p className="muted small">
-          {who?.embedded
-            ? <>Your bests post to your Baniantree account{who.player?.name ? <> as <b>{who.player.name}</b></> : null} and show on games.baniantreee.com.{who.player?.guest !== false ? ' Sign in there with Google to show your name.' : ''}</>
-            : <>Your bests post to the global board as a guest from this browser. Play on <a href="https://games.baniantreee.com/games/hill-ride" target="_blank" rel="noopener">games.baniantreee.com</a> and sign in to show your name.</>}
-        </p>
+      <section className="pcard lb-me">
+        <span className="m-ico" aria-hidden>🌍</span>
+        <b className="lb-big">{me ? `#${fmt(me)}` : '—'}</b>
+        <div className="grow"><b>{who?.player?.name || p.name}</b><span className="muted small">{board === LIVE_BOARD ? t('Live race') : board === RACE_BOARD ? t('Race rating') : t(b.label)}</span></div>
+        {!isRace(board) && who && !who.embedded && <a className="btn" href="https://games.baniantreee.com/games/hill-ride" target="_blank" rel="noopener" aria-label="Play on games.baniantreee.com and sign in to show your name">🪪</a>}
       </section>
       <div className="chips-row lb-boards" role="tablist" aria-label="Board">
-        {BOARDS.map((x) => <button key={x.id} role="tab" aria-selected={x.id === board} className={`chip ${x.id === board ? 'on' : ''}`} onClick={() => pick(x.id)}>{x.label}</button>)}
+        <button role="tab" aria-selected={board === RACE_BOARD} className={`chip ${board === RACE_BOARD ? 'on' : ''}`} onClick={() => pick(RACE_BOARD)}>🏆 {t('Race rating')}</button>
+        {hasLive && <button role="tab" aria-selected={board === LIVE_BOARD} className={`chip ${board === LIVE_BOARD ? 'on' : ''}`} onClick={() => pick(LIVE_BOARD)}>🌍 {t('Live race')}</button>}
+        {known.map((x) => <button key={x.id} role="tab" aria-selected={x.id === board} className={`chip ${x.id === board ? 'on' : ''}`} onClick={() => pick(x.id)}>{t(x.label)}</button>)}
       </div>
-      {b.periods.length > 1 && (
+      {!isRace(board) && b.periods.length > 1 && (
         <div className="seg tabs lb-seg" role="tablist" aria-label="Period" style={{ gridTemplateColumns: `repeat(${b.periods.length}, 1fr)` }}>
-          {b.periods.map((x) => <button key={x} role="tab" aria-selected={per === x} onClick={() => pickPeriod(x)}>{PERIOD_LABEL[x]}</button>)}
+          {b.periods.map((x) => <button key={x} role="tab" aria-selected={per === x} onClick={() => pickPeriod(x)}>{t(PERIOD_LABEL[x])}</button>)}
         </div>
       )}
-      <p className="muted small lb-sub">{b.sub}{per === 'day' ? (b.kind === 'daily' ? ' New course at midnight UTC.' : ' Resets at midnight your time.') : ''}</p>
       {list}
     </div>
   );

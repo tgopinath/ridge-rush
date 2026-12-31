@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { BOARDS, MAX_METRES, backfillPosts, eventDate, postsForRun, worldBoard } from '../leaderboard';
 import { customRun, dailyChallenge, decodeSliderTrack, weeklyEvent } from '../events';
 import { blankTrack } from '../customTrack';
-import { WORLDS } from '@shared/configs/worlds';
+import { WORLDS, WORLDS_BY_DIFFICULTY } from '@shared/configs/worlds';
 
 const DAY = Date.UTC(2026, 11, 30, 10); // Wed 30 Dec 2026
 
 describe('global leaderboard posts', () => {
   it('has a board per world plus the daily and weekly events, named like boards.json', () => {
-    expect(BOARDS.map((b) => b.id)).toEqual(['hill-green-hills', 'hill-desert', 'hill-snow', 'hill-moon', 'hill-daily', 'hill-weekly']);
+    expect(BOARDS.map((b) => b.id)).toEqual([...WORLDS_BY_DIFFICULTY.map((w) => `hill-${w.id}`), 'hill-daily', 'hill-weekly']);
     for (const w of WORLDS) expect(worldBoard(w.id)).toBe(`hill-${w.id}`);
-    expect(worldBoard('mars')).toBeNull();
+    expect(worldBoard('pluto')).toBeNull();
   });
 
   it('a normal run posts its whole metres to that world, today, this week and all time', () => {
@@ -46,6 +46,6 @@ describe('global leaderboard posts', () => {
   });
 
   it('backfill posts old world bests to all time only, skipping unknown worlds and junk', () => {
-    expect(backfillPosts({ 'green-hills': 1200.4, moon: 0, mars: 500, snow: 3e9 })).toEqual([{ board: 'hill-green-hills', value: 1200, opts: { periods: ['all'] } }]);
+    expect(backfillPosts({ 'green-hills': 1200.4, moon: 0, pluto: 500, snow: 3e9 })).toEqual([{ board: 'hill-green-hills', value: 1200, opts: { periods: ['all'] } }]);
   });
 });

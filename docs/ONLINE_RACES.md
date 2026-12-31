@@ -65,3 +65,18 @@ The rules for `gopinath-apps` are shared by many apps. Never deploy a single fil
 3. `npm run deploy:rules` — refuses unless step 1 ran in the last 30 minutes and the merged file equals the live one outside the HILL RIDE block; then deploys Firestore rules only.
 4. Deploy the web app (push to `main` auto-deploys Vercel). The Android app is a shell around the live site, so it needs no rebuild.
 5. Anonymous sign-in is already used by the Baniantree SDK on `gopinath-apps`; nothing to enable.
+
+
+## Live races
+
+Up to four players on the road at once (`apps/web/src/game/pvp/live.ts`, `shell/Live.tsx`), in the Realtime Database of `gopinath-apps` under `hillRide`:
+
+- `rooms/<code>`: host, world, players in slots `s0`–`s3`, `go` (start, server time), `live/<slot>` (pose, 8 a second), `fin/<slot>` (metres and ms), `win`, `next` (rematch room). Rooms can't be listed; a device removes the ones it opened after an hour.
+- `open/<code>`: public rooms waiting for a player. Quick match joins one, or opens one and keeps looking.
+- `rank/<uid>`: 25 points for a win, 5 for a race. The rules check each step against the room.
+
+Every phone runs its own physics, so the rules can check that a result is possible (speed, time since the start, once only) but not that it was driven honestly.
+
+If the server refuses to read `open` (rules not deployed) or there is no internet, the Live tab and the Live board are hidden. World boards the games site doesn't have yet are hidden the same way.
+
+Rules: `firebase/pvp/live.block.json` is the source; `live.rules.json` wraps it for the emulator (keep them the same). `npm run test:rules` and `npm run test:e2e:live` test on emulators (firebase-tools 15 and Java 21). `npm run live:rules` shows the merge with the live file; add `-- --deploy` to publish.

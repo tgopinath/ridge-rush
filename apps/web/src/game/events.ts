@@ -41,7 +41,8 @@ const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length) % li
 
 export function dailyChallenge(now = Date.now()): EventRun {
   const key = dayKey(now), n = dayNum(key);
-  const world = pick(WORLDS, hash1(n, 11));
+  // the first four worlds only: everyone can drive the daily, whatever they own
+  const world = pick(WORLDS.slice(0, 4), hash1(n, 11));
   const rule = pick<Rule>(['normal', 'normal', 'fragile', 'low-gravity', 'heavy'], hash1(n, 12));
   const goal = 100 * Math.round(5 + hash1(n, 13) * 7); // 500–1200 m
   return { id: `daily-${key}`, kind: 'daily', title: 'Daily challenge', worldId: world.id, seed: 100000 + Math.floor(hash1(n, 14) * 900000), shape: world.shape, rule, goals: [rule === 'fragile' ? Math.round(goal * 0.6 / 100) * 100 : goal] };
@@ -83,7 +84,7 @@ export function encodeTrack(worldId: string, seed: number, shape: Shape): string
 
 /** Old slider codes ("1.48213.574310") only. */
 export function decodeSliderTrack(code: string): EventRun | null {
-  const m = /^(\d)\.(\d{1,6})\.(\d{6})$/.exec(code.trim());
+  const m = /^(\d{1,2})\.(\d{1,6})\.(\d{6})$/.exec(code.trim());
   if (!m || !WORLDS[+m[1]]) return null;
   const world = WORLDS[+m[1]];
   const shape = Object.fromEntries(SHAPE_KEYS.map((k, i) => [k, +m[3][i] * 0.2])) as unknown as Shape;

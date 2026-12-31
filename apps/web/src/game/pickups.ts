@@ -5,10 +5,11 @@ import { COIN_VALUES, PX_PER_METRE, TERRAIN } from '@shared/constants/game';
 import type { CoinKind } from '@shared/types/game';
 import { TEX_SCALE } from './textures';
 import { COIN_ROW, type TrackItem } from './customTrack';
+import { layHurdles, type HazardKind } from './hurdles';
 
 export type PickupKind = CoinKind | 'gem';
-export type HazardKind = 'rock' | 'pothole';
-export interface Hazard { kind: HazardKind; x: number; r: number; sprites: Phaser.GameObjects.Image[]; chunk: number; hit: [boolean, boolean] }
+export type { HazardKind };
+export interface Hazard { kind: HazardKind; x: number; r: number; size: number; sprites: Phaser.GameObjects.Image[]; chunk: number; hit: [boolean, boolean] }
 
 interface Pickup { id: string; kind: PickupKind; x: number; y: number; sprite: Phaser.GameObjects.Image; chunk: number; phase: number }
 
@@ -22,7 +23,7 @@ export class Pickups {
   private hazards: Hazard[] = [];
 
   /** `placed`: hand-placed items of a custom track (metres); replaces the generated coins and hazards. */
-  constructor(private scene: Phaser.Scene, private terrain: Terrain, private seed: number, private placed?: TrackItem[]) {}
+  constructor(private scene: Phaser.Scene, private terrain: Terrain, private seed: number, private placed?: TrackItem[], private hurdlePace = 1) {}
 
   spawnChunk(index: number, x0: number, x1: number): void {
     if (this.placed) { this.spawnPlaced(index, x0, x1); return; }
@@ -49,15 +50,8 @@ export class Pickups {
       const gx = x0 + 200 + rnd() * (x1 - x0 - 400);
       this.add(`g${index}`, 'gem', gx, this.terrain.heightAt(gx) - 120, index);
     }
-    // hazards: none on the first stretch, then more and more of them, always on fairly level road
-    const hz = mulberry32(this.seed * 17 + index * 7907);
-    const count = metres < 90 ? 0 : Math.min(4, 1 + Math.floor(metres / 600 + hz()));
-    let last = -1e9;
-    for (let k = 0; k < count; k++) {
-      const hx = x0 + ((k + 0.15 + hz() * 0.7) / count) * (x1 - x0), kind: HazardKind = hz() < 0.55 ? 'rock' : 'pothole';
-      if (Math.abs(this.terrain.slopeAt(hx)) > 0.4 || hx - last < 260) continue;
-      last = hx; this.addHazard(kind, hx, index);
-    }
+    // hazards build up steadily with distance (see hurdles.ts)
+    for (const h of layHurdles(this.seed, index, x0, x1, (x) => this.terrain.slopeAt(x), this.hurdlePace)) this.addHazard(h.kind, h.x, index, h.size);
   }
 
   private spawnPlaced(index: number, x0: number, x1: number): void {
@@ -78,16 +72,16 @@ export class Pickups {
     });
   }
 
-  private addHazard(kind: HazardKind, x: number, chunk: number): void {
+  private addHazard(kind: HazardKind, x: number, chunk: number, size = 1): void {
     const y = this.terrain.heightAt(x), slope = this.terrain.slopeAt(x), sc = this.scene;
     const main = kind === 'rock'
-      ? sc.add.image(x, y + 5, 'rockfall').setOrigin(0.5, 1).setScale(TEX_SCALE * 1.5).setDepth(2.7)
-      : sc.add.image(x, y - 3, 'pothole').setOrigin(0.5, 0).setScale(TEX_SCALE * 1.7).setDepth(2.7);
+      ? sc.add.image(x, y + 5, 'rockfall').setOrigin(0.5, 1).setScale(TEX_SCALE * 1.5 * size).setDepth(2.7)
+      : sc.add.image(x, y - 3, 'pothole').setOrigin(0.5, 0).setScale(TEX_SCALE * 1.7 * size).setDepth(2.7);
     main.setRotation(slope);
     // a warning triangle well before it, so there is time to brake
     const sx = x - 330;
     const sign = sc.add.image(sx, this.terrain.heightAt(sx) + 6, `warn-${kind}`).setOrigin(0.5, 1).setScale(TEX_SCALE * 1.25).setDepth(1.6);
-    this.hazards.push({ kind, x, r: kind === 'rock' ? 26 : 30, sprites: [main, sign], chunk, hit: [false, false] });
+    this.hazards.push({ kind, x, r: (kind === 'rock' ? 26 : 30) * size, size, sprites: [main, sign], chunk, hit: [false, false] });
   }
 
   /** Hazards a wheel is on right now (each wheel hits each hazard once). */
@@ -95,7 +89,7 @@ export class Pickups {
     const out: { h: Hazard; wheel: number }[] = [];
     for (const h of this.hazards) wheels.forEach((w, i) => {
       if (h.hit[i] || Math.abs(w.x - h.x) > h.r) return;
-      if (this.terrain.heightAt(w.x) - (w.y + w.r) > (h.kind === 'rock' ? 16 : 5)) return; // jumped clean over it
+      if (this.terrain.heightAt(w.x) - (w.y + w.r) > (h.kind === 'rock' ? 16 * h.size : 5)) return; // jumped clean over it
       h.hit[i] = true; out.push({ h, wheel: i });
     });
     return out;

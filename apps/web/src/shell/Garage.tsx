@@ -1,14 +1,21 @@
-import { useState } from 'react';
+import { useState, type JSX } from 'react';
 import { useProfile, fmt, useViewportHeight } from './store';
 import { VehicleView } from './VehicleView';
 import { VEHICLES, VEHICLE_BY_ID } from '@shared/configs/vehicles';
 import { UPGRADES, MAX_LEVEL, applyUpgrades, ratings, upgradePrice, ZERO_LEVELS } from '@shared/configs/upgrades';
 import { COSMETIC_SLOTS, type CosmeticSlot } from '@shared/configs/cosmetics';
 import { buyUpgrade, buyVehicle, customOf, equipCosmetic, selectVehicle, upgradesOf } from '../game/profile';
+import { powerOf } from '@shared/configs/power';
+import { t } from '../i18n';
 import { audio } from '../game/audio';
-import { Coin, Gem, Lock, UPGRADE_ICONS } from './icons';
+import { Air, Bolt, Coin, Gem, Grip, Lock, Shield, Speed, UPGRADE_ICONS } from './icons';
+import { RideScene } from './RideScene';
+import { WORLD_BY_ID } from '@shared/configs/worlds';
 import type { UpgradeKind } from '@shared/types/game';
 
+const STAT_ICON: Record<string, () => JSX.Element> = { Speed, Power: Bolt, Grip, Strength: Shield, Air };
+/** Ten marks, each worth several levels. */
+const PIPS = 10, PER_PIP = MAX_LEVEL / PIPS;
 const hex = (n?: number) => `#${(n ?? 0).toString(16).padStart(6, '0')}`;
 const SLOT_LABEL: Record<CosmeticSlot, string> = { paint: 'Paint', skin: 'Skin', sticker: 'Sticker', rim: 'Rims', tyre: 'Tyres', helmet: 'Helmet', jacket: 'Jacket' };
 
@@ -34,7 +41,7 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
   const pick = (id: string) => { audio.click(); setViewId(id); if (p.ownedVehicles.includes(id)) selectVehicle(id); };
   const doBuyVehicle = async () => {
     const r = await buyVehicle(v.id);
-    if (r.ok) { audio.jingle('record'); setBounce((b) => b + 1); notify(`${v.name} is yours!`); } else notify(r.reason);
+    if (r.ok) { audio.jingle('record'); setBounce((b) => b + 1); notify(t('{x} is yours!', { x: v.name })); } else notify(r.reason);
   };
   const doUpgrade = async (kind: UpgradeKind) => {
     const r = await buyUpgrade(v.id, kind);
@@ -55,7 +62,7 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
               <VehicleView v={x} c={customOf(x.id)} width={compact ? 70 : 96} animate={false} />
               <span className="vcard-name">{x.name}</span>
               {!have && <span className="vcard-price"><Lock /> {fmt(x.price)}</span>}
-              {have && x.id === p.selectedVehicle && <span className="vcard-tag">Driving</span>}
+              {have && x.id === p.selectedVehicle && <span className="vcard-tag">{t('Driving')}</span>}
             </button>
           );
         })}
@@ -63,16 +70,15 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
 
       <div className="garage-main">
         <section className="pcard showroom">
-          <div className="showroom-stage stage">
-            <VehicleView key={bounce} v={v} c={custom} width={Math.min(320, Math.max(180, vh * 0.5))} className={bounce ? 'pop' : ''} />
+          <div className="showroom-stage">
+            <RideScene w={WORLD_BY_ID[p.selectedWorld]}><VehicleView key={bounce} v={v} c={custom} width={Math.min(300, Math.max(160, vh * 0.4))} className={bounce ? 'pop' : ''} /></RideScene>
           </div>
           <div className="showroom-info">
-            <h2>{v.name}</h2>
-            <p className="muted">{v.blurb}</p>
+            <h2>{v.name} <small className="owned-n">{p.ownedVehicles.length}/{VEHICLES.length}</small> <span className="power-chip" aria-label={`Power ${powerOf(v, lv)}`}><Bolt />{fmt(powerOf(v, lv))}{nextLv && powerOf(v, nextLv) > powerOf(v, lv) ? <em>+{fmt(powerOf(v, nextLv) - powerOf(v, lv))}</em> : null}</span></h2>
             <div className="stats">
               {now.map((r, i) => (
                 <div className="stat" key={r.label}>
-                  <span>{r.label}</span>
+                  <span>{STAT_ICON[r.label]?.()}{t(r.label)}</span>
                   <div className="bar big">
                     {after && after[i].value > r.value && <i className="ghost" style={{ width: `${after[i].value * 100}%` }} />}
                     <i style={{ width: `${r.value * 100}%` }} />
@@ -82,7 +88,7 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
             </div>
             {!owned && (
               <button className="btn primary wide" onClick={doBuyVehicle} disabled={p.coins < v.price}>
-                {p.coins < v.price ? <>Need <Coin /> {fmt(v.price - p.coins)} more</> : <>Buy for <Coin /> {fmt(v.price)}</>}
+                <Coin /> {p.coins < v.price ? t('Need {n} more', { n: v.price - p.coins }) : t('Buy for {n}', { n: v.price })}
               </button>
             )}
           </div>
@@ -91,8 +97,8 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
         {owned && (
           <section className="pcard tuning">
             <div className="seg tabs" role="tablist">
-              <button role="tab" aria-selected={panel === 'upgrades'} onClick={() => setPanel('upgrades')}>Upgrades</button>
-              <button role="tab" aria-selected={panel === 'style'} onClick={() => setPanel('style')}>Customise</button>
+              <button role="tab" aria-selected={panel === 'upgrades'} onClick={() => setPanel('upgrades')}>{t('Upgrades')}</button>
+              <button role="tab" aria-selected={panel === 'style'} onClick={() => setPanel('style')}>{t('Customise')}</button>
             </div>
             {panel === 'upgrades' ? (
               <ul className="upgrades">
@@ -100,16 +106,19 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
                   const level = lv[u.kind], maxed = level >= MAX_LEVEL;
                   const price = maxed ? 0 : upgradePrice(v, u.kind, level + 1);
                   return (
-                    <li key={u.kind} className={flash === u.kind ? 'flash' : ''} onMouseEnter={() => setHoverKind(u.kind)} onMouseLeave={() => setHoverKind(null)}>
+                    <li key={u.kind} title={u.effect} className={flash === u.kind ? 'flash' : ''} onMouseEnter={() => setHoverKind(u.kind)} onMouseLeave={() => setHoverKind(null)}>
                       <span className="u-icon" aria-hidden>{(UPGRADE_ICONS[u.kind] ?? UPGRADE_ICONS.engine)()}</span>
                       <div className="u-text">
-                        <b>{u.name} <small>Lv {level}/{MAX_LEVEL}</small></b>
-                        <span className="muted">{u.effect}</span>
-                        <div className="pips" aria-hidden>{Array.from({ length: MAX_LEVEL }, (_, i) => <i key={i} className={i < level ? 'on' : i === level && hoverKind === u.kind ? 'next' : ''} />)}</div>
+                        <b>{t(u.name)} <small>{level}/{MAX_LEVEL}</small></b>
+                        <div className="pips" aria-hidden>{Array.from({ length: PIPS }, (_, i) => {
+                          const fill = Math.max(0, Math.min(1, level / PER_PIP - i));
+                          const next = hoverKind === u.kind && !maxed && i === Math.floor(level / PER_PIP);
+                          return <i key={i} className={next ? 'next' : fill === 1 ? 'on' : ''} style={fill > 0 && fill < 1 && !next ? { background: `linear-gradient(90deg, var(--leaf) ${fill * 100}%, rgba(42, 26, 20, 0.12) 0)` } : undefined} />;
+                        })}</div>
                       </div>
                       <button className="btn buy" disabled={maxed} onClick={() => doUpgrade(u.kind)} onFocus={() => setHoverKind(u.kind)} onBlur={() => setHoverKind(null)}
                         aria-label={maxed ? `${u.name} maxed` : `Upgrade ${u.name} to level ${level + 1} for ${price} coins`}>
-                        {maxed ? 'MAX' : <><Coin />{fmt(price)}</>}
+                        {maxed ? t('MAX') : <><Coin />{fmt(price)}</>}
                       </button>
                     </li>
                   );
@@ -119,7 +128,7 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
               <div className="style">
                 <div className="chips-row" role="tablist">
                   {(Object.keys(SLOT_LABEL) as CosmeticSlot[]).map((s) => (
-                    <button key={s} role="tab" aria-selected={slot === s} className={`pill ${slot === s ? 'on' : ''}`} onClick={() => setSlot(s)}>{SLOT_LABEL[s]}</button>
+                    <button key={s} role="tab" aria-selected={slot === s} className={`pill ${slot === s ? 'on' : ''}`} onClick={() => setSlot(s)}>{t(SLOT_LABEL[s])}</button>
                   ))}
                 </div>
                 <div className="swatches">
@@ -133,12 +142,11 @@ export function Garage({ notify }: { notify: (m: string) => void }) {
                           {item.color === undefined && <span className="sw-letter">{item.name.slice(0, 2)}</span>}
                         </span>
                         <span className="sw-name">{item.name}</span>
-                        <span className="sw-price">{on ? 'Equipped' : have ? 'Owned' : <>{item.currency === 'gems' ? <Gem /> : <Coin />}{fmt(item.price)}</>}</span>
+                        <span className="sw-price">{on ? t('Equipped') : have ? t('Owned') : <>{item.currency === 'gems' ? <Gem /> : <Coin />}{fmt(item.price)}</>}</span>
                       </button>
                     );
                   })}
                 </div>
-                <p className="muted small">Cosmetics never change performance.</p>
               </div>
             )}
           </section>

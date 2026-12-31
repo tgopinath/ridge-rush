@@ -1,12 +1,19 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { WORLD_BY_ID } from '@shared/configs/worlds';
-import { dailyChallenge, weeklyEvent, decodeTrack, eventStore, streakAlive, RULES, type EventRun } from '../game/events';
+import { dailyChallenge, weeklyEvent, decodeTrack, eventStore, streakAlive, RULES, type EventRun, type Rule } from '../game/events';
 import { editorSession, trackStore } from '../game/trackStore';
 import type { CustomTrack } from '../game/customTrack';
 import { TrackEditor, sliderToTrack } from './TrackEditor';
+import { t } from '../i18n';
 import { audio } from '../game/audio';
 import { WorldArt } from './Worlds';
 import { fmt } from './store';
+import { Crack, Draw, Flag, Gravity } from './icons';
+
+/** The event's special rule as a picture (nothing for standard rules). */
+const RuleIcon = ({ rule }: { rule: Rule }) => rule === 'normal' ? null : (
+  <span className={`rule ${rule}`} role="img" title={RULES[rule].label} aria-label={RULES[rule].label}>{rule === 'fragile' ? <Crack /> : <Gravity />}<b>{rule === 'fragile' ? '×2' : rule === 'heavy' ? '+' : '−'}</b></span>
+);
 
 const useEvents = () => useSyncExternalStore(eventStore.subscribe, eventStore.get);
 const daysLeft = (endsAt: number) => Math.max(1, Math.ceil((endsAt - Date.now()) / 86400000));
@@ -51,30 +58,26 @@ export function Events({ onPlay, notify }: { onPlay: (ev: EventRun) => void; not
       <section className="pcard event-card">
         <WorldArt w={WORLD_BY_ID[daily.worldId]} />
         <div className="grow">
-          <span className="label">Daily challenge{streak ? ` · 🔥 ${streak}` : ''}</span>
-          <b>Reach {fmt(daily.goals[0])} m</b>
-          <span className="muted small">{WORLD_BY_ID[daily.worldId].name} · {RULES[daily.rule].label} · {dBest >= daily.goals[0] ? '✅ Done' : `best ${fmt(dBest)} m`}</span>
+          <span className="label">{t('Today')}{streak ? ` · 🔥 ${streak}` : ''}</span>
+          <div className="goal"><RuleIcon rule={daily.rule} /><div className="bar"><i style={{ width: `${Math.min(100, (dBest / daily.goals[0]) * 100)}%` }} /></div><Flag /><b>{dBest >= daily.goals[0] ? '✅' : `${fmt(daily.goals[0])} m`}</b></div>
         </div>
-        <button className="btn primary" onClick={() => go(daily)}>Go</button>
+        <button className="btn primary" onClick={() => go(daily)}>{t('Go')}</button>
       </section>
       <section className="pcard event-card">
         <WorldArt w={WORLD_BY_ID[weekly.worldId]} />
         <div className="grow">
-          <span className="label">Weekly event · {daysLeft(weekly.endsAt)} day{daysLeft(weekly.endsAt) === 1 ? '' : 's'} left</span>
-          <b>{weekly.title}</b>
-          <span className="muted small">{RULES[weekly.rule].label} · {['🥉', '🥈', '🥇'].map((m, i) => (i < medals ? m : '▫️')).join(' ')} {fmt(weekly.goals[0])} / {fmt(weekly.goals[1])} / {fmt(weekly.goals[2])} m</span>
+          <span className="label">{t('Weekly event')} · ⏳ {daysLeft(weekly.endsAt)}d</span>
+          <div className="medals"><RuleIcon rule={weekly.rule} />{['🥉', '🥈', '🥇'].map((m, i) => <span key={m} className={i < medals ? 'won' : ''}><i>{m}</i>{fmt(weekly.goals[i])}</span>)}</div>
         </div>
-        <button className="btn primary" onClick={() => go(weekly)}>Go</button>
+        <button className="btn primary" onClick={() => go(weekly)}>{t('Go')}</button>
       </section>
       <section className="pcard event-card" role="button" tabIndex={0} onClick={() => setEditor({})} onKeyDown={(e) => e.key === 'Enter' && setEditor({})}>
+        <Draw />
         <div className="grow">
-          <span className="label">Track editor{saved ? ` · ${saved} saved` : ''}</span>
-          <b>Draw your own course</b>
-          <span className="muted small">Shape the ground, place coins, rocks, ramps, checkpoints and a finish, test-drive it, then share the code.</span>
+          <b>{t('Draw a track')}</b>{saved ? <span className="muted small">{saved}</span> : null}
         </div>
-        <span className="btn">{saved ? 'Edit' : 'Create'}</span>
+        <span className="btn">{saved ? t('Edit') : t('Create')}</span>
       </section>
-      <p className="muted small">Same course for everyone, worked out on your phone, so it works offline. Event runs don’t earn coins or change your world bests.</p>
       {editor && <TrackEditor initial={editor} onClose={() => setEditor(null)} onPlay={onPlay} notify={notify} />}
     </>
   );

@@ -53,10 +53,14 @@ export function dailyStatus(s: DailyState, today: string): { canClaim: boolean; 
 }
 
 // ------------------------------------------------------------------ daily missions
-export type MissionKind = 'distance' | 'coins' | 'flips' | 'runs' | 'airtime' | 'world-distance' | 'vehicle-distance';
+export type MissionKind = 'distance' | 'coins' | 'flips' | 'runs' | 'airtime' | 'world-distance' | 'vehicle-distance' | 'gems' | 'run-coins' | 'run-flips';
+
+/** Missions a day; finishing all of them also pays ALL_DONE_GEMS. */
+export const MISSIONS_A_DAY = 6;
+export const ALL_DONE_GEMS = 5;
 
 export interface Mission { id: string; kind: MissionKind; target: number; worldId?: string; vehicleId?: string; reward: { coins: number; xp: number }; text: string }
-export interface MissionsDoc { day: string; list: Mission[]; progress: number[]; claimed: boolean[] }
+export interface MissionsDoc { day: string; list: Mission[]; progress: number[]; claimed: boolean[]; bonus?: boolean }
 
 function hashStr(s: string): number {
   let h = 2166136261;
@@ -65,13 +69,18 @@ function hashStr(s: string): number {
 }
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-/** Three missions for a player on a day, deterministic, scaled to level, using things they own. */
-export function generateMissions(uid: string, day: string, level: number, ownedWorlds: string[], ownedVehicles: string[]): Mission[] {
+/** A day's missions for a player on a day, deterministic, scaled to level, using things they own. */
+export function generateMissions(uid: string, day: string, level: number, ownedWorlds: string[], ownedVehicles: string[], count = MISSIONS_A_DAY): Mission[] {
   const r = rng(hashStr(`${uid}|${day}`));
   const s = 1 + Math.min(4, (level - 1) * 0.15);
   const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const round = (n: number, step: number) => Math.max(step, Math.round(n / step) * step);
-  const make: Record<MissionKind, () => Mission> = {
+  const extra: Pick<Record<MissionKind, () => Mission>, 'gems' | 'run-coins' | 'run-flips'> = {
+    gems: () => { const t = Math.max(1, Math.round(1.5 * s)); return { id: '', kind: 'gems', target: t, reward: { coins: 250 * t, xp: 40 }, text: `Collect ${t} gems today` }; },
+    'run-coins': () => { const t = round(350 * s, 50); return { id: '', kind: 'run-coins', target: t, reward: { coins: Math.round(t * 0.9), xp: 50 }, text: `Collect ${t} coins in one run` }; },
+    'run-flips': () => { const t = Math.max(1, Math.round(1.2 * s)); return { id: '', kind: 'run-flips', target: t, reward: { coins: 450 * t, xp: 60 }, text: `Do ${t} flip${t > 1 ? 's' : ''} in one run` }; },
+  };
+  const make = {
     distance: () => { const t = round(400 * s, 50); return { id: '', kind: 'distance', target: t, reward: { coins: Math.round(t * 0.9), xp: 40 }, text: `Drive ${t} m in one run` }; },
     coins: () => { const t = round(600 * s, 50); return { id: '', kind: 'coins', target: t, reward: { coins: Math.round(t * 0.5), xp: 40 }, text: `Collect ${t} coins today` }; },
     flips: () => { const t = Math.max(1, Math.round(2 * s)); return { id: '', kind: 'flips', target: t, reward: { coins: 300 * t, xp: 50 }, text: `Do ${t} flip${t > 1 ? 's' : ''} today` }; },
@@ -85,10 +94,11 @@ export function generateMissions(uid: string, day: string, level: number, ownedW
       const v = VEHICLES.find((x) => x.id === pick(ownedVehicles)) ?? VEHICLES[0]; const t = round(300 * s, 50);
       return { id: '', kind: 'vehicle-distance', target: t, vehicleId: v.id, reward: { coins: Math.round(t * 1.1), xp: 50 }, text: `Drive ${t} m with ${v.name} in one run` };
     },
-  };
+  } as Record<MissionKind, () => Mission>;
+  Object.assign(make, extra);
   const kinds = Object.keys(make) as MissionKind[];
   const chosen: MissionKind[] = [];
-  while (chosen.length < 3) { const k = pick(kinds); if (!chosen.includes(k)) chosen.push(k); }
+  while (chosen.length < Math.min(count, kinds.length)) { const k = pick(kinds); if (!chosen.includes(k)) chosen.push(k); }
   return chosen.map((k, i) => ({ ...make[k](), id: `${day}-${i}` }));
 }
 
@@ -98,6 +108,9 @@ export function missionProgress(m: Mission, current: number, run: RunSummary): n
     case 'distance': return Math.max(current, run.distance);
     case 'coins': return current + run.coins;
     case 'flips': return current + run.flips;
+    case 'gems': return current + run.gems;
+    case 'run-coins': return Math.max(current, run.coins);
+    case 'run-flips': return Math.max(current, run.flips);
     case 'runs': return current + 1;
     case 'airtime': return Math.round((current + run.airTime) * 10) / 10;
     case 'world-distance': return run.worldId === m.worldId ? Math.max(current, run.distance) : current;

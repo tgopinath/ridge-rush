@@ -13,6 +13,10 @@ import {
   dailyStatus, dayKey, DAILY_REWARDS, generateMissions, levelFromXp, levelUps, missionProgress, xpForRun,
   type DailyState, type MissionsDoc, type RunSummary,
 } from '@shared/configs/progression';
+import { GOAL_BY_ID, GOALS, goalReward, goalState, type GoalId } from '@shared/configs/goals';
+import { canRide, powerOf } from '@shared/configs/power';
+import { ALL_DONE_GEMS, MISSIONS_A_DAY } from '@shared/configs/progression';
+import { t } from '../i18n';
 import type { Customization, UpgradeKind } from '@shared/types/game';
 import { getCloud, cloudConfigured, type Account, type Cloud, type CloudDocs } from './cloud';
 
@@ -33,6 +37,11 @@ export interface Profile {
   selectedWorld: string;
   missions: MissionsDoc;
   daily: DailyState;
+  /** lifetime counters for long-term goals, and how many steps of each goal are claimed */
+  flips?: number;
+  raceWins?: number;
+  missionsDone?: number;
+  goals?: Partial<Record<GoalId, number>>;
   importedLocal?: boolean;
   version: 3;
 }
@@ -185,7 +194,7 @@ export async function buyVehicle(id: string): Promise<Result> {
   if (isCloud()) return call('buyVehicle', { id });
   const v = VEHICLE_BY_ID[id];
   if (!v || local.ownedVehicles.includes(id)) return fail('Already owned');
-  if (local.coins < v.price) return fail(`Need ${(v.price - local.coins).toLocaleString()} more coins`);
+  if (local.coins < v.price) return fail(t('Need {n} more', { n: v.price - local.coins }));
   commitLocal({ ...local, coins: local.coins - v.price, ownedVehicles: [...local.ownedVehicles, id], selectedVehicle: id,
     upgrades: { ...local.upgrades, [id]: { ...ZERO_LEVELS } }, custom: { ...local.custom, [id]: defaultCustom(id) } });
   return { ok: true };
@@ -198,7 +207,7 @@ export async function buyUpgrade(id: string, kind: UpgradeKind): Promise<Result>
   const lv = { ...ZERO_LEVELS, ...local.upgrades[id] };
   if (lv[kind] >= MAX_LEVEL) return fail('Maxed out');
   const price = upgradePrice(v, kind, lv[kind] + 1);
-  if (local.coins < price) return fail(`Need ${(price - local.coins).toLocaleString()} more coins`);
+  if (local.coins < price) return fail(t('Need {n} more', { n: price - local.coins }));
   commitLocal({ ...local, coins: local.coins - price, upgrades: { ...local.upgrades, [id]: { ...lv, [kind]: lv[kind] + 1 } } });
   return { ok: true };
 }
@@ -210,7 +219,7 @@ export async function equipCosmetic(vehicleId: string, slot: CosmeticSlot, itemI
   let next = local;
   if (!local.ownedCosmetics.includes(key)) {
     const wallet = item.currency === 'gems' ? local.gems : local.coins;
-    if (wallet < item.price) return fail(`Need ${(item.price - wallet).toLocaleString()} more ${item.currency}`);
+    if (wallet < item.price) return fail(t('Need {n} more', { n: item.price - wallet }));
     next = { ...next, ownedCosmetics: [...next.ownedCosmetics, key], [item.currency]: wallet - item.price };
   }
   commitLocal({ ...next, custom: { ...next.custom, [vehicleId]: { ...customOf(vehicleId), [slot]: item.id } } });
@@ -221,7 +230,7 @@ export async function buyWorld(id: string): Promise<Result> {
   if (isCloud()) return call('buyWorld', { id });
   const w = WORLD_BY_ID[id];
   if (!w || local.ownedWorlds.includes(id)) return fail('Already unlocked');
-  if (local.coins < w.price) return fail(`Need ${(w.price - local.coins).toLocaleString()} more coins`);
+  if (local.coins < w.price) return fail(t('Need {n} more', { n: w.price - local.coins }));
   commitLocal({ ...local, coins: local.coins - w.price, ownedWorlds: [...local.ownedWorlds, id], selectedWorld: id });
   return { ok: true };
 }
@@ -239,7 +248,15 @@ export function rename(name: string): void { const n = name.trim().slice(0, 16) 
 /** Missions roll over at UTC midnight (local mode; the server does this itself in cloud mode). */
 function localMissionsToday(p: Profile): MissionsDoc {
   const day = dayKey(Date.now());
-  return p.missions?.day === day ? p.missions : newMissions(day, levelFromXp(p.xp).level, p.ownedWorlds, p.ownedVehicles);
+  const m = p.missions;
+  if (m?.day === day && m.list.length >= MISSIONS_A_DAY) return m;
+  // only ask for distances in worlds one of the player's vehicles may ride in
+  const top = Math.max(...p.ownedVehicles.map((id) => powerIn(p, id)));
+  const next = newMissions(day, levelFromXp(p.xp).level, p.ownedWorlds.filter((id) => WORLD_BY_ID[id] && canRide(WORLD_BY_ID[id], top)), p.ownedVehicles);
+  if (m?.day !== day) return next;
+  // a day started on an older version: keep its missions and top the list up
+  const add = next.list.filter((x) => !m.list.some((y) => y.kind === x.kind)).slice(0, MISSIONS_A_DAY - m.list.length).map((x, i) => ({ ...x, id: `${day}-${m.list.length + i}` }));
+  return { ...m, list: [...m.list, ...add], progress: [...m.progress, ...add.map(() => 0)], claimed: [...m.claimed, ...add.map(() => false)] };
 }
 export function refreshLocalMissions(): void {
   if (isCloud()) return;
@@ -254,7 +271,7 @@ export async function claimDaily(): Promise<Result> {
   }
   const today = dayKey(Date.now());
   const st = dailyStatus(local.daily, today);
-  if (!st.canClaim) return fail('Already claimed today — come back tomorrow.');
+  if (!st.canClaim) return fail('Already claimed today.');
   const r = DAILY_REWARDS[st.index];
   commitLocal({ ...local, coins: local.coins + r.coins, gems: local.gems + r.gems, daily: { lastDay: today, streak: st.streakAfter } });
   return { ok: true, message: rewardText(r) };
@@ -270,13 +287,52 @@ export async function claimMission(index: number): Promise<Result> {
   if (!mission || m.claimed[index]) return fail('Already claimed.');
   if ((m.progress[index] ?? 0) < mission.target) return fail('Not finished yet.');
   const ups = levelUps(local.xp, local.xp + mission.reward.xp);
-  commitLocal({ ...local, coins: local.coins + mission.reward.coins + ups.coins, gems: local.gems + ups.gems, xp: local.xp + mission.reward.xp,
-    missions: { ...m, claimed: m.claimed.map((c, i) => c || i === index) } });
-  return { ok: true, message: rewardText(mission.reward) };
+  const claimed = m.claimed.map((c, i) => c || i === index);
+  const all = claimed.every(Boolean) && !m.bonus, gems = all ? ALL_DONE_GEMS : 0;
+  commitLocal({ ...local, coins: local.coins + mission.reward.coins + ups.coins, gems: local.gems + ups.gems + gems, xp: local.xp + mission.reward.xp,
+    missionsDone: (local.missionsDone ?? 0) + 1, missions: { ...m, claimed, bonus: m.bonus || all } });
+  return { ok: true, message: rewardText({ ...mission.reward, gems }) };
 }
 
+// ---------------------------------------------------------------- long-term goals (saved on this device / Baniantree account)
+export const goalsAvailable = () => !isCloud();
+export function goalValue(p: Profile, id: GoalId): number {
+  const ups = Object.entries(p.upgrades).filter(([v]) => p.ownedVehicles.includes(v)).map(([, l]) => Object.values(l));
+  switch (id) {
+    case 'worlds': return p.ownedWorlds.length;
+    case 'vehicles': return p.ownedVehicles.length;
+    case 'part': return Math.max(0, ...ups.flat());
+    case 'upgrades': return ups.flat().reduce((a, b) => a + b, 0);
+    case 'distance': return Math.floor(p.totalDistance / 1000);
+    case 'best': return Math.floor(Math.max(0, ...Object.values(p.best)));
+    case 'power': return Math.max(0, ...p.ownedVehicles.map((v) => powerIn(p, v)));
+    case 'runs': return p.runs;
+    case 'flips': return p.flips ?? 0;
+    case 'races': return p.raceWins ?? 0;
+    case 'missions': return p.missionsDone ?? 0;
+    case 'streak': return p.daily.streak;
+  }
+}
+export const goalReady = (p: Profile): boolean => goalsAvailable() && GOALS.some((g) => goalState(g, goalValue(p, g.id), p.goals?.[g.id] ?? 0).ready);
+export function claimGoal(id: GoalId): Result {
+  if (isCloud()) return fail('Not available');
+  const done = local.goals?.[id] ?? 0, st = goalState(GOAL_BY_ID[id], goalValue(local, id), done);
+  if (!st.ready) return fail('Not finished yet.');
+  const r = goalReward(done);
+  commitLocal({ ...local, coins: local.coins + r.coins, gems: local.gems + r.gems, goals: { ...local.goals, [id]: done + 1 } });
+  return { ok: true, message: rewardText(r) };
+}
+export function countRaceWin(): void { commitLocal({ ...local, raceWins: (local.raceWins ?? 0) + 1 }); }
+
+// ---------------------------------------------------------------- power
+const powerIn = (p: Profile, id: string): number => (VEHICLE_BY_ID[id] ? powerOf(VEHICLE_BY_ID[id], { ...ZERO_LEVELS, ...p.upgrades[id] }) : 0);
+/** Power of a vehicle with its upgrades (worlds ask for a minimum). */
+export const vehiclePower = (id: string): number => powerIn(state, id);
+/** The strongest owned vehicle, when the selected one is too weak for a world. */
+export function strongestOwned(): string { return [...state.ownedVehicles].sort((a, b) => vehiclePower(b) - vehiclePower(a))[0]; }
+
 const rewardText = (r: { coins?: number; gems?: number; xp?: number }) =>
-  ['+' + (r.coins ?? 0).toLocaleString() + ' coins', r.gems ? `+${r.gems} gems` : '', r.xp ? `+${r.xp} XP` : ''].filter(Boolean).join(' · ');
+  ['🪙 +' + (r.coins ?? 0).toLocaleString(), r.gems ? `💎 +${r.gems}` : '', r.xp ? `+${r.xp} XP` : ''].filter(Boolean).join(' · ');
 
 // ---------------------------------------------------------------- runs
 export interface BankResult {
@@ -317,7 +373,7 @@ export async function bankRun(r: RunSummary): Promise<BankResult> {
   const progress = m.list.map((mi, i) => Math.min(mi.target, missionProgress(mi, m.progress[i] ?? 0, r)));
   const completed = m.list.filter((mi, i) => progress[i] >= mi.target && (m.progress[i] ?? 0) < mi.target).map((mi) => mi.text);
   commitLocal({
-    ...p, coins: p.coins + r.coins + ups.coins, gems: p.gems + r.gems + ups.gems, xp: p.xp + xp, runs: p.runs + 1,
+    ...p, coins: p.coins + r.coins + ups.coins, gems: p.gems + r.gems + ups.gems, xp: p.xp + xp, runs: p.runs + 1, flips: (p.flips ?? 0) + r.flips,
     totalDistance: p.totalDistance + r.distance, best: { ...p.best, [r.worldId]: Math.max(prev, r.distance) }, missions: { ...m, progress },
   });
   return { accepted: true, xp, coins: r.coins, gems: r.gems, levelUp: ups.to > ups.from ? ups : null, best: Math.max(prev, r.distance), newRecord: r.distance > prev, completed, saved: 'local' };

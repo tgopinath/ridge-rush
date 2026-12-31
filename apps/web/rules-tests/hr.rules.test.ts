@@ -7,11 +7,12 @@ import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestE
 import {
   collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where, writeBatch, type Firestore,
 } from 'firebase/firestore';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join as pjoin } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eloDelta, racePoints, weekIndex, dayIndex, insertBest3, sum } from '../src/game/pvp/rating';
 import { raceScore } from '../src/game/pvp/ghost';
+import { WORLDS } from '../../../shared/configs/worlds';
 import { nameKey, BLOCKED } from '../src/game/pvp/names';
 
 let env: RulesTestEnvironment;
@@ -65,6 +66,13 @@ function race(db: Firestore, uid: string, o: {
 }
 
 // ---------------------------------------------------------------- ghosts
+describe('ghost courses', () => {
+  it('every world in the game has a course, and made-up ones are refused', async () => {
+    for (const w of WORLDS) await assertSucceeds(setDoc(doc(as('alice'), 'hr_ghosts', `w-${w.id}`, 'g', 'alice'), ghost({ world: w.id })));
+    await assertFails(setDoc(doc(as('alice'), 'hr_ghosts', 'w-pluto', 'g', 'alice'), ghost({ world: 'pluto' })));
+  });
+});
+
 describe('ghosts', () => {
   it('the owner can upload a valid ghost and anyone can read it', async () => {
     await assertSucceeds(setDoc(doc(as('alice'), 'hr_ghosts', TRACK, 'g', 'alice'), ghost()));
@@ -95,7 +103,7 @@ describe('ghosts', () => {
   it('rejects a ghost on the wrong course, an unknown course or with extra fields', async () => {
     const db = as('alice');
     await assertFails(setDoc(doc(db, 'hr_ghosts', 'w-desert', 'g', 'alice'), ghost()));
-    await assertFails(setDoc(doc(db, 'hr_ghosts', 'w-mars', 'g', 'alice'), ghost({ world: 'mars' })));
+    await assertFails(setDoc(doc(db, 'hr_ghosts', 'w-pluto', 'g', 'alice'), ghost({ world: 'pluto' })));
     await assertFails(setDoc(doc(db, 'hr_ghosts', TRACK, 'g', 'alice'), ghost({ country: 'IN' })));
     await assertFails(setDoc(doc(db, 'hr_ghosts', TRACK, 'g', 'alice'), ghost({ fmt: 2 })));
   });
@@ -383,7 +391,7 @@ describe('the rules file', () => {
     expect(rules.indexOf('// ── HILL RIDE (end)')).toBeLessThan(rules.indexOf('match /{document=**}'));
   });
   it('other apps\' rules still work next to ours', async () => {
-    const other = existsSync(pjoin(__dirname, '..', '..', '..', 'firebase', 'pvp', 'shared-snapshot.local.rules'));
+    const other = readFileSync(RULES, 'utf8').includes('match /bt_players/'); // merged from the real shared rules, not the stand-in
     if (other) await assertSucceeds(setDoc(doc(as('alice'), 'bt_players', 'alice'), { xp: 1, coins: 0, got: [], seen: [], games: {}, name: null, updatedAt: serverTimestamp() }));
     else await assertSucceeds(setDoc(doc(as('alice'), 'other_things', 'x'), { owner: 'alice' }));
     await assertFails(setDoc(doc(as('alice'), 'not_a_collection', 'x'), { a: 1 }));

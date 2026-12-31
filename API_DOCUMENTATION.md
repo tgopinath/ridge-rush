@@ -10,7 +10,7 @@ The backend is **Firebase**: Auth (email/password + anonymous guest), Cloud Fire
 | `importLocal` | `{ coins, gems, best, vehicles, worlds, upgrades }` | `{ full, coins, gems, vehicles, worlds }` | Once per account; total value capped at 60,000 coins (otherwise only coins up to the cap, nothing else); gems ≤ 50; bests ≤ 20,000 m |
 | `setPrefs` | `{ name?, selectedVehicle?, selectedWorld? }` | `{ ok }` | Name cleaned to letters/numbers/space, ≤ 16; can only select owned items |
 | `buyVehicle` | `{ id }` | `{ ok }` | Not owned yet; enough coins |
-| `buyUpgrade` | `{ vehicleId, kind }` | `{ ok }` | Vehicle owned; level < 10; price from `shared/configs/upgrades.ts` |
+| `buyUpgrade` | `{ vehicleId, kind }` | `{ ok }` | Vehicle owned; level < 50; price from `shared/configs/upgrades.ts` |
 | `equipCosmetic` | `{ vehicleId, slot, itemId }` | `{ ok }` | Vehicle owned; buys with coins/gems the first time |
 | `buyWorld` | `{ id }` | `{ ok }` | Not owned; enough coins |
 | `startRun` | `{ vehicleId, worldId }` | `{ runId }` | Vehicle and world owned; stores the server start time |

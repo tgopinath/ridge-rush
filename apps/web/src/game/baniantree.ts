@@ -4,8 +4,9 @@
    the SDK keeps them in this browser. Everything is optional: if the script is
    missing, blocked or offline, nothing here does anything. The snapshot only
    touches the local (device) save, never the Firebase account. */
+import { GOALS } from '@shared/configs/goals';
 import { VEHICLES, VEHICLE_BY_ID } from '@shared/configs/vehicles';
-import { WORLD_BY_ID } from '@shared/configs/worlds';
+import { WORLDS, WORLD_BY_ID } from '@shared/configs/worlds';
 import type { EventResult, EventRun } from './events';
 import { profile, localSave, mergeIntoLocal, setAfterLocalCommit, type Profile } from './profile';
 
@@ -40,6 +41,8 @@ const TROPHIES: { id: string; title: string; emoji: string; has: (p: Profile) =>
   { id: 'world-desert', title: 'Desert Dunes unlocked', emoji: '🏜️', has: (p) => p.ownedWorlds.includes('desert') },
   { id: 'world-snow', title: 'Snow Mountains unlocked', emoji: '❄️', has: (p) => p.ownedWorlds.includes('snow') },
   { id: 'world-moon', title: 'Moon Mission unlocked', emoji: '🌙', has: (p) => p.ownedWorlds.includes('moon') },
+  { id: 'world-8', title: 'Eight worlds unlocked', emoji: '🗺️', has: (p) => p.ownedWorlds.length >= 8 },
+  { id: 'world-all', title: 'Every world unlocked', emoji: '🌍', has: (p) => WORLDS.every((w) => p.ownedWorlds.includes(w.id)) },
 ];
 
 /** Trophies for the daily challenge, streaks and weekly medals. */
@@ -65,11 +68,13 @@ function check(): void {
 interface Snap {
   v: 1; coins: number; gems: number; xp: number; runs: number; totalDistance: number;
   best: Record<string, number>; vehicles: string[]; worlds: string[]; upgrades: Record<string, Record<string, number>>;
+  flips?: number; raceWins?: number; missionsDone?: number; goals?: Record<string, number>;
 }
 function snapshot(): Snap {
   const l = localSave();
   return { v: 1, coins: l.coins, gems: l.gems, xp: l.xp, runs: l.runs, totalDistance: l.totalDistance, best: l.best,
-    vehicles: l.ownedVehicles, worlds: l.ownedWorlds, upgrades: l.upgrades };
+    vehicles: l.ownedVehicles, worlds: l.ownedWorlds, upgrades: l.upgrades,
+    flips: l.flips ?? 0, raceWins: l.raceWins ?? 0, missionsDone: l.missionsDone ?? 0, goals: { ...l.goals } as Record<string, number> };
 }
 
 let cloudReady = false;
@@ -96,8 +101,12 @@ function merge(l: Profile, s: Partial<Snap>): Profile {
     for (const [k, n] of Object.entries(lv)) cur[k] = max(cur[k] ?? 0, n);
     upgrades[vid] = cur as Profile['upgrades'][string];
   }
+  // claimed steps never go back, so a new device can't collect the same reward twice
+  const goals: Record<string, number> = { ...l.goals };
+  for (const g of GOALS) { const n = max(goals[g.id] ?? 0, s.goals?.[g.id]); if (n) goals[g.id] = Math.min(n, g.steps.length); }
   return { ...l, coins: max(l.coins, s.coins), gems: max(l.gems, s.gems), xp: max(l.xp, s.xp), runs: max(l.runs, s.runs),
-    totalDistance: max(l.totalDistance, s.totalDistance), best, ownedVehicles: vehicles, ownedWorlds: worlds, upgrades };
+    totalDistance: max(l.totalDistance, s.totalDistance), best, ownedVehicles: vehicles, ownedWorlds: worlds, upgrades,
+    flips: max(l.flips ?? 0, s.flips), raceWins: max(l.raceWins ?? 0, s.raceWins), missionsDone: max(l.missionsDone ?? 0, s.missionsDone), goals };
 }
 
 async function cloudLoad(): Promise<void> {

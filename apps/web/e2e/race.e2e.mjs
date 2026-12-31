@@ -34,7 +34,9 @@ const vite = spawn('npx', ['vite', '--mode', 'pvp', '--port', String(PORT), '--s
 vite.stderr.on('data', (d) => process.env.DEBUG && process.stderr.write(d));
 await until('vite', async () => { try { return (await fetch(APP)).ok; } catch { return false; } }, 60000);
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+// the emulator compiles the (large, shared) rules on its first request; do that before anyone plays
+await until('the emulator to warm up', async () => { const t = Date.now(); await fetch(`${FS}/hr_ghosts/w-green-hills/g/nobody`); return Date.now() - t < 2000; }, 90000);
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required'] });
 const PHONE = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
 /** A player: own browser profile (own anonymous account). Nothing may leave this machine: the Baniantree
@@ -59,7 +61,7 @@ async function player(label) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|net::|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.goto(APP);
-  await page.getByRole('button', { name: 'Start the ride' }).waitFor({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Start the ride' }).waitFor({ timeout: 120000 });
   return { label, ctx, page, errors };
 }
 const nav = (p, name) => p.page.locator('nav.rail').getByRole('button', { name, exact: true }).click();
@@ -77,7 +79,7 @@ try {
   B = await player('B');
 
   await step('A drives a run; it makes the top 50, so the ghost uploads', async () => {
-    await A.page.getByRole('button', { name: 'Start the ride' }).click();
+    await A.page.getByRole('button', { name: 'Start the ride' }).click({ force: true });
     await wait(1500);
     await drive(A, 9000);
     await A.page.evaluate(() => window.__endRun());
@@ -98,7 +100,7 @@ try {
   await step('A starts a closed team and sees its join code', async () => {
     await A.page.locator('#ov-over:not([hidden]) [data-act="garage"]').click();
     await nav(A, 'Race');
-    await A.page.getByRole('tab', { name: 'Team' }).click();
+    await A.page.getByRole('tab', { name: /Team/ }).click();
     await A.page.getByRole('textbox', { name: 'Team name' }).fill('Turbo Tigers');
     await A.page.locator('.team-create .team-toggle input').uncheck({ force: true });
     await A.page.getByRole('button', { name: 'Create team' }).click();
@@ -109,10 +111,12 @@ try {
   let ratingMadeAt = 0;
   await step('B opens the Race tab (starting rating 1000) and joins A\'s team with the code', async () => {
     await nav(B, 'Race');
+    await B.page.getByRole('tab', { name: /Live race/ }).waitFor({ timeout: 30000 });
+    await B.page.getByRole('tab', { name: /Race a ghost/ }).click();
     await B.page.locator('.race-stats').waitFor({ timeout: 30000 });
     ratingMadeAt = Date.now();
     assert.match(await B.page.locator('.race-stats').textContent(), /Rating1000/);
-    await B.page.getByRole('tab', { name: 'Team' }).click();
+    await B.page.getByRole('tab', { name: /Team/ }).click();
     await B.page.getByRole('textbox', { name: 'Team join code' }).fill(code);
     await B.page.getByRole('button', { name: 'Join', exact: true }).first().click();
     await B.page.locator('.team-name').filter({ hasText: 'Turbo Tigers' }).waitFor({ timeout: 20000 });
@@ -120,10 +124,10 @@ try {
   });
 
   await step('B finds a rival: A\'s ghost, rated', async () => {
-    await B.page.getByRole('tab', { name: 'Race' }).click();
+    await B.page.getByRole('tab', { name: /Race a ghost/ }).click();
     await B.page.getByRole('button', { name: 'Find a rival' }).click();
     await B.page.locator('.rival').waitFor({ timeout: 20000 });
-    assert.match(await B.page.locator('.rival .pill').textContent(), /Rated/);
+    assert.match(await B.page.locator('.rival .pill').textContent(), /🏆/);
     await shot(B, '1-race-setup');
   });
 
@@ -131,7 +135,7 @@ try {
     // rated races must be 20 s after the previous rating change (here: the starting rating)
     const left = 21000 - (Date.now() - ratingMadeAt);
     if (left > 0) await wait(left);
-    await B.page.getByRole('button', { name: 'Race!' }).click();
+    await B.page.getByRole('button', { name: 'Start race' }).click();
     await B.page.locator('#race-bar:not([hidden])').waitFor({ timeout: 20000 });
     await wait(1200);
     await B.page.keyboard.down('ArrowRight');
@@ -156,7 +160,7 @@ try {
     won = !/wins$/.test(title);
     await B.page.locator('#rr-rating').filter({ hasText: /Rating/ }).waitFor({ timeout: 20000 });
     const line = await B.page.locator('#rr-rating').textContent();
-    assert.match(line, won ? /1000 → 1016 \(\+16\)/ : /1000 → 984 \(−16\)/);
+    assert.match(line, won ? /1000 → 1016 \(▲16\)/ : /1000 → 984 \(▼16\)/);
     await shot(B, '3-race-result');
     console.log(`    ${title} · ${line}`);
     const races = await fsGet('hr_races');
@@ -169,7 +173,7 @@ try {
   await step('the team page shows B\'s race points for the week', async () => {
     await B.page.locator('#ov-race [data-act="menu"]').click();
     await nav(B, 'Race');
-    await B.page.getByRole('tab', { name: 'Team' }).click();
+    await B.page.getByRole('tab', { name: /Team/ }).click();
     await B.page.locator('.team-page').waitFor({ timeout: 20000 });
     const score = Number((await B.page.locator('.team-score b').textContent()).replace(/\D/g, ''));
     assert.ok(score >= (won ? 100 : 0), `team score ${score}`);
@@ -180,16 +184,16 @@ try {
 
   await step('a rematch is friendly (no second rated race against the same ghost)', async () => {
     await nav(B, 'Race');
-    await B.page.getByRole('tab', { name: 'Race' }).click();
+    await B.page.getByRole('tab', { name: /Race a ghost/ }).click();
     await B.page.getByRole('button', { name: 'Find a rival' }).click();
     await B.page.locator('.rival').waitFor({ timeout: 20000 });
-    assert.match(await B.page.locator('.rival .pill').textContent(), /Friendly/);
+    assert.match(await B.page.locator('.rival .pill').textContent(), /🤝/);
   });
 
   // landscape race shot too (the way most people hold the phone to drive)
   await step('landscape race view', async () => {
     await B.page.setViewportSize({ width: 780, height: 360 });
-    await B.page.getByRole('button', { name: 'Race!' }).click();
+    await B.page.getByRole('button', { name: 'Start race' }).click();
     await B.page.locator('#race-bar:not([hidden])').waitFor({ timeout: 20000 });
     await B.page.keyboard.down('ArrowRight'); await wait(4000);
     await B.page.screenshot({ path: path.join(OUT, '5-race-landscape.png') });

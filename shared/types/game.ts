@@ -2,7 +2,8 @@
 
 export type VehicleArt =
   | 'jeep' | 'monster' | 'sports' | 'bike' | 'tractor' | 'bus' | 'tank' | 'buggy'
-  | 'pickup' | 'snowmobile' | 'rally' | 'firetruck' | 'military' | 'supercar' | 'hover';
+  | 'pickup' | 'snowmobile' | 'rally' | 'firetruck' | 'military' | 'supercar' | 'hover'
+  | 'scooter' | 'milkvan' | 'taxi' | 'kulfi' | 'lorry' | 'ambulance' | 'digger' | 'hotrod' | 'dragster' | 'rover' | 'rocket' | 'king';
 
 /**
  * Everything that defines a vehicle: shop data, base physics and the geometry the art and the
@@ -81,6 +82,13 @@ export interface WorldDef {
   birds: boolean;
   wind: number; // ambience level 0..1
   snowfall: boolean;
+  /** colour of what falls (snow is white; ash, embers, petals, spores are tinted) */
+  flakeTint?: number;
+  rain?: boolean;
+  /** 1 (gentle) .. 10 (brutal): also makes rocks and potholes build up sooner */
+  difficulty: number;
+  /** vehicle power (shared/configs/power.ts) needed to ride here */
+  minPower: number;
   physicsNote: string;
   coinMultiplier: number;
   /** Hand-drawn ground (custom tracks): y in px for world x in px. Replaces the generated recipe. */

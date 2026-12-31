@@ -57,6 +57,14 @@ export function connect(): Promise<Conn> {
   return conn;
 }
 
+/** The Realtime Database (live races), signed in as the same anonymous player. */
+export async function connectDb(): Promise<{ D: typeof import('firebase/database'); db: import('firebase/database').Database }> {
+  await connect();
+  const [{ getApp }, D] = await Promise.all([import('firebase/app'), import('firebase/database')]);
+  const db = D.getDatabase(getApp('hill-ride-pvp'), EMU ? `http://${EMU}:${env.VITE_PVP_DB_PORT || 9478}?ns=demo-hill-ride-default-rtdb` : 'https://gopinath-apps-default-rtdb.asia-southeast1.firebasedatabase.app');
+  return { D, db };
+}
+
 export const track = (world: string) => `w-${world}`;
 const raceId = (uid: string, trk: string, opp: string, ver: number) => `${uid}~${trk}~${opp}~${ver}`;
 
@@ -72,6 +80,13 @@ export async function myUid(): Promise<string> { return (await connect()).uid; }
 export async function getRating(uid?: string): Promise<Rating | null> {
   const { F, db, uid: me } = await connect();
   return toRating((await F.getDoc(F.doc(db, 'hr_ratings', uid ?? me))).data());
+}
+
+/** The 50 best-rated racers who have raced at least once. */
+export async function topRatings(): Promise<{ uid: string; name: string; r: number; mine: boolean }[]> {
+  const { F, db, uid } = await connect();
+  const s = await withTimeout(F.getDocs(F.query(F.collection(db, 'hr_ratings'), F.orderBy('r', 'desc'), F.limit(80))), 12000);
+  return s.docs.filter((d) => Number(d.data().games) > 0).slice(0, 50).map((d) => ({ uid: d.id, name: String(d.data().name), r: Number(d.data().r), mine: d.id === uid }));
 }
 
 /** The player's rating, creating the starting one (1000) the first time. */

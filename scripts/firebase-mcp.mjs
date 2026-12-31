@@ -1,9 +1,17 @@
 // Tiny client for the Firebase CLI's MCP server (`firebase mcp`), so scripts can
 // use the signed-in CLI's credentials without handling tokens themselves.
 import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 export async function withFirebaseMcp(fn) {
-  const p = spawn('npx', ['firebase-tools', 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'], cwd: new URL('..', import.meta.url).pathname });
+  // The repo's own .firebaserc points at the demo project; the live rules are in gopinath-apps, so run from a
+  // throwaway folder that names it (works in a fresh clone too).
+  const dir = mkdtempSync(path.join(tmpdir(), 'hr-rules-'));
+  writeFileSync(path.join(dir, '.firebaserc'), JSON.stringify({ projects: { default: 'gopinath-apps' } }));
+  writeFileSync(path.join(dir, 'firebase.json'), '{}');
+  const p = spawn('npx', ['firebase-tools', 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'], cwd: dir });
   let buf = '';
   let id = 0;
   const pending = new Map();

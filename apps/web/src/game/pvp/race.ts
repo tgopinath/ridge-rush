@@ -21,7 +21,9 @@ export interface RaceSetup {
 }
 
 /** Live race state the scene writes every frame and the HUD reads. */
-export const raceHud = { on: false, name: '', me: 0, them: 0, gapM: 0, gapS: null as number | null, themDone: false, finish: RACE_M };
+export const raceHud = { on: false, name: '', me: 0, them: 0, gapM: 0, gapS: null as number | null, themDone: false, finish: RACE_M,
+  /** live races: seconds to the start (null once driving), your place, and everybody's dot on the bar */
+  count: null as number | null, place: 0, of: 0, dots: null as { s: string; at: number; color: string }[] | null };
 
 export interface RaceOver { setup: RaceSetup; won: boolean; myD: number; myT: number; myS: number; gS: number; passed: boolean }
 

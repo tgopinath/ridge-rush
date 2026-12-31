@@ -1,9 +1,23 @@
 {
-  "firestore": { "rules": "firebase/pvp/firestore.rules" },
+  "firestore": {
+    "rules": "firebase/pvp/firestore.rules"
+  },
   "emulators": {
-    "auth": { "port": 9477 },
-    "firestore": { "port": 8477 },
-    "ui": { "enabled": false },
-    "singleProjectMode": true
+    "auth": {
+      "port": 9477
+    },
+    "firestore": {
+      "port": 8477
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true,
+    "database": {
+      "port": 9478
+    }
+  },
+  "database": {
+    "rules": "firebase/pvp/live.rules.json"
   }
 }

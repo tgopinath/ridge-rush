@@ -9,7 +9,7 @@
    player's Baniantree account; on Hill Ride's own site the SDK signs in a guest
    for this browser; offline the SDK keeps the device's best and the Ranks screen
    says so. The game never waits on any of this. */
-import { WORLDS } from '@shared/configs/worlds';
+import { WORLDS_BY_DIFFICULTY } from '@shared/configs/worlds';
 import type { EventRun } from './events';
 
 export type Period = 'day' | 'week' | 'all';
@@ -19,7 +19,7 @@ export interface BoardInfo { id: string; label: string; sub: string; periods: Pe
 export const MAX_METRES = 100000;
 
 export const BOARDS: BoardInfo[] = [
-  ...WORLDS.map((w): BoardInfo => ({ id: `hill-${w.id}`, label: w.name, sub: `Farthest run in ${w.name}.`, periods: ['day', 'week', 'all'], kind: 'world', worldId: w.id })),
+  ...WORLDS_BY_DIFFICULTY.map((w): BoardInfo => ({ id: `hill-${w.id}`, label: w.name, sub: `Farthest run in ${w.name}.`, periods: ['day', 'week', 'all'], kind: 'world', worldId: w.id })),
   { id: 'hill-daily', label: 'Daily challenge', sub: 'Farthest on today’s course. Same course for everyone.', periods: ['day'], kind: 'daily' },
   { id: 'hill-weekly', label: 'Weekly event', sub: 'Farthest on this week’s event course.', periods: ['week'], kind: 'weekly' },
 ];
@@ -91,6 +91,12 @@ export function sdkReady(): Promise<Sdk | null> {
   return sdkP;
 }
 
+/** Boards the server has. New worlds get theirs a little after the game does; until then they aren't listed. */
+export async function knownBoards(): Promise<BoardInfo[]> {
+  const has = ((await sdkReady()) as unknown as { boards?: Record<string, unknown> } | null)?.boards;
+  return has && Object.keys(has).length ? BOARDS.filter((b) => b.id in has) : BOARDS;
+}
+
 type Listener = (board: string) => void;
 const listeners = new Set<Listener>();
 /** Called after a score is posted (the Ranks screen reloads if it shows that board). */
@@ -135,6 +141,17 @@ export async function top(board: string, period: Period, date?: string): Promise
     if (!bt?.topScores) return offline;
     return await bt.topScores(board, { period, limit: 50, date });
   } catch { return offline; }
+}
+
+const rankCache = new Map<string, { at: number; p: Promise<number | null> }>();
+/** The player's all-time global rank on a board (null offline or unranked). Remembered for five minutes. */
+export function myRank(board: string, fresh = false): Promise<number | null> {
+  const hit = rankCache.get(board);
+  if (hit && !fresh && Date.now() - hit.at < 300000) return hit.p;
+  const p = top(board, 'all').then((r) => (r.online ? r.entries.find((e) => e.mine)?.rank ?? r.me?.rank ?? null : null), () => null);
+  rankCache.set(board, { at: Date.now(), p });
+  void p.then((v) => { if (v === null) rankCache.delete(board); });
+  return p;
 }
 
 /** This device's best on a board, from the SDK's local copy. */

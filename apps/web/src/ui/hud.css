@@ -1,7 +1,7 @@
 /* ==========================================================================
    Hill Ride UI: painted-truck boards and road signs.
    Cream enamel panels with hard ink outlines, marigold and vermilion trim;
-   the controls are road signs (STOP, GO, a warning triangle, a speed limit).
+   steel foot pedals, a warning-triangle nitro button and a speed-limit sign.
    ========================================================================== */
 /* Overpass draws the middle dot off-centre, so take that one character from a system font */
 @font-face { font-family: 'Dot'; src: local('Arial'), local('Roboto'), local('Helvetica'); unicode-range: U+B7; }
@@ -90,17 +90,14 @@ html, body {
 .toast.warn { background: var(--vermilion); color: #fff8e8; }
 .toast.out { opacity: 0; transform: translateY(-10px); }
 
-/* ---------- bottom: road-sign controls ---------- */
+/* ---------- bottom: polished steel pedals, speed sign, nitro ---------- */
 .hud-bottom { position: absolute; left: calc(var(--sa-l) + 14px); right: calc(var(--sa-r) + 14px); bottom: calc(var(--sa-b) + 16px); display: flex; justify-content: space-between; align-items: flex-end; }
-.sign { --s: clamp(88px, 21vmin, 132px); width: var(--s); height: var(--s); padding: 0; display: grid; place-items: center; background: none; filter: drop-shadow(0 5px 0 rgba(42, 26, 20, 0.85)); transition: transform 0.06s, filter 0.06s; }
-.sign span { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; font: 900 calc(var(--s) * 0.27)/1 var(--font); padding-top: 0.12em; position: relative; z-index: 0; }
-.sign span::before, .sign span::after { content: ''; position: absolute; inset: 0; z-index: -1; }
-.sign.stop span::before { background: #fff; clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%); }
-.sign.stop span::after { inset: 5%; background: var(--vermilion); clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%); }
-.sign.go span { font-size: calc(var(--s) * 0.38); }
-.sign.go span::before { background: #fff; border-radius: 50%; }
-.sign.go span::after { inset: 5%; background: var(--leaf); border-radius: 50%; }
-.sign.down { transform: translateY(5px); filter: drop-shadow(0 0 0 transparent) brightness(1.15); }
+.pedal { --s: clamp(92px, 22vmin, 138px); padding: 0; background: none; perspective: 420px; }
+.pedal svg { display: block; width: 100%; filter: drop-shadow(0 6px 5px rgba(20, 12, 8, 0.45)); transform-origin: 50% 100%; transition: transform 0.07s ease-out, filter 0.07s; }
+.pedal text { font: 900 13px/1 var(--font); fill: #fff; letter-spacing: 0.06em; }
+.pedal.brake { width: calc(var(--s) * 1.16); } .pedal.gas { width: calc(var(--s) * 0.86); }
+/* pressed: the plate tips away from the foot */
+.pedal.down svg { transform: rotateX(26deg) translateY(3px) scale(0.985); filter: drop-shadow(0 1px 1px rgba(20, 12, 8, 0.6)) brightness(0.9); }
 .right-pedals { display: flex; align-items: flex-end; gap: 12px; }
 .nitro-btn { width: clamp(68px, 16vmin, 100px); padding: 0; background: none; filter: drop-shadow(0 4px 0 rgba(42, 26, 20, 0.85)); transition: transform 0.06s; }
 .nitro-btn svg { display: block; width: 100%; }
@@ -242,3 +239,37 @@ html, body {
 .race-rating { margin: 0; font-weight: 700; font-size: 0.95em; }
 .race-rating.up b { color: var(--good); } .race-rating.down b { color: var(--danger); } .race-rating.bad { color: var(--danger); }
 .race-over > .btn { justify-self: center; min-width: 10em; }
+
+.rotate-hint .rot { transform-origin: 32px 32px; animation: tip 1.6s ease-in-out infinite; }
+@keyframes tip { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(90deg); } }
+
+/* ---------- end of a run: badge, road to your best, loot ---------- */
+.card.result { width: min(33em, calc(100vw - 24px)); max-width: none; padding-top: 1.7em; gap: 0.75em; }
+.res-head { display: flex; align-items: center; gap: 0.8em; text-align: left; }
+.res-badge { position: relative; flex: none; width: 3.7em; height: 3.7em; border-radius: 50%; display: grid; place-items: center; color: #fff; background: radial-gradient(circle at 35% 28%, #f0644c, #b3261a); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); animation: badge 0.5s cubic-bezier(.2,1.5,.4,1); }
+.res-badge svg { width: 2.3em; height: 2.3em; } .res-badge i { position: absolute; right: -0.35em; bottom: -0.3em; font-style: normal; font-size: 1.25em; background: #fffaf0; border: 2px solid var(--ink); border-radius: 50%; width: 1.45em; height: 1.45em; display: grid; place-items: center; }
+.res-badge.won { background: radial-gradient(circle at 35% 28%, #ffd65c, #f0a30c); font-size: 1em; } .res-badge.won { font-size: 1.05em; }
+.res-title { flex: 1; min-width: 0; display: grid; gap: 0.3em; justify-items: start; } .result .reason { font-size: 1.45em; overflow-wrap: anywhere; } .result .record { justify-self: start; animation: pulse 0.9s infinite; }
+.res-head .big { white-space: nowrap; }
+.res-road { position: relative; height: 5.4em; margin: 0 1em; border-radius: 10px; }
+.res-line { position: absolute; left: -1em; right: -1em; bottom: 0.45em; height: 1.05em; border-radius: 6px; border: 2.5px solid var(--ink); background: repeating-linear-gradient(90deg, #d9cdb4 0 14px, #cbbd9f 14px 28px); overflow: hidden; }
+.res-line i { display: block; height: 100%; width: 0; background: repeating-linear-gradient(90deg, #2f8064 0 14px, #3c9a79 14px 28px); transition: width 0.9s cubic-bezier(.2,.7,.2,1); }
+.res-best { position: absolute; right: -0.2em; bottom: 1.5em; width: 3px; height: 3.1em; background: var(--ink); }
+.res-best::before { content: ''; position: absolute; right: 100%; top: 0; width: 1.5em; height: 1em; background: conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0) 0 0 / 0.75em 0.5em; border: 2px solid var(--ink); }
+.res-best em { position: absolute; right: 2.4em; top: -0.15em; font: 800 0.95em var(--font-num); white-space: nowrap; }
+.res-road.at-best .res-best em { top: -1.5em; right: 0; }
+.res-car { position: absolute; bottom: 1.4em; left: 0; transform: translateX(-72%); transition: left 0.9s cubic-bezier(.2,.7,.2,1); }
+.res-car img { display: block; } .res-car .w { position: absolute; } .res-car.broken::after { content: '💨'; position: absolute; left: -0.9em; bottom: 0.1em; font-size: 1.2em; animation: blink 0.9s infinite; }
+.res-loot { display: flex; flex-wrap: wrap; gap: 0.45em; justify-content: center; }
+.loot { display: inline-flex; align-items: center; gap: 0.4em; background: #fffaf0; border: 2px solid var(--ink); border-radius: 99px; padding: 0.3em 0.8em; font: 800 1.1em var(--font-num); } .loot i { font-style: normal; } .loot[hidden] { display: none; }
+.loot.coin { background: var(--marigold); font-size: 1.35em; padding: 0.2em 0.8em; } .loot.rank { background: #d7efe6; }
+.result .banked { min-height: 1.2em; } .result .row { gap: 0.6em; } .btn.ico { flex: 0 0 3.6em; padding: 0; display: grid; place-items: center; }
+.btn.go { display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; font-size: 1.25em; }
+.keys kbd { font: 800 1em var(--font-num); background: #fffaf0; border: 1.5px solid var(--ink); border-radius: 4px; padding: 0 0.35em; margin-left: 0.5em; }
+@keyframes badge { from { transform: scale(0.2) rotate(-40deg); } }
+@media (max-height: 430px) { .card.result { padding-top: 1.4em; gap: 0.5em; } .res-road { height: 4.7em; } }
+#hud:has(#ov-over:not([hidden])) .toasts { top: calc(var(--sa-t) + 8px); z-index: 30; }
+.count321 { position: absolute; inset: 0; display: grid; place-items: center; font: 900 clamp(90px, 26vh, 190px)/1 var(--font); color: #fff8e8; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; pointer-events: none; z-index: 5; } .count321[hidden] { display: none; } .count321.pop { animation: count-pop 0.9s ease-out; } @keyframes count-pop { from { scale: 1.6; opacity: 0; } 25% { scale: 1; opacity: 1; } to { opacity: 0.7; } }
+.podium { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; } .podium li { display: grid; grid-template-columns: 1.8em 12px minmax(0, 7.5em) 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; text-align: start; } .podium li.me { background: rgba(246, 181, 30, 0.35); } .podium li > i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); } .podium b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .podium em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; } .podium .bar { height: 10px; border: 2px solid var(--ink); border-radius: 5px; overflow: hidden; background: rgba(42, 26, 20, 0.14); } .podium .bar i { display: block; height: 100%; transition: width 0.4s; } .podium .pl { font-weight: 900; text-align: center; }
+#ov-live .row .btn { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; }
+.pedal .glint { transition: transform 0.18s ease-out; } .pedal.down .glint { transform: translateX(46px); }

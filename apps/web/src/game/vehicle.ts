@@ -108,6 +108,34 @@ export class Vehicle {
     return Math.min(1, (Math.abs(this.wheels[0].angularVelocity) + Math.abs(this.wheels[1].angularVelocity)) / (2 * s));
   }
 
+  /* Physics runs in fixed 60 Hz steps, screens don't: a frame may hold no step, or two. Drawing the raw
+     body positions makes the vehicle judder against the smooth camera, so what's drawn is blended
+     between the last two steps. */
+  private last = { x: 0, y: 0, a: 0, wheels: [] as { x: number; y: number; a: number }[] };
+  private hasLast = false;
+  /** Where the vehicle is drawn this frame. */
+  readonly view = { x: 0, y: 0, a: 0, wheels: [] as { x: number; y: number; a: number }[] };
+  /** Call right before each physics step. */
+  remember(): void {
+    const w = this.last.wheels;
+    this.last.x = this.x; this.last.y = this.y; this.last.a = this.angle;
+    this.wheels.forEach((b, i) => { const q = (w[i] ??= { x: 0, y: 0, a: 0 }); q.x = b.position.x; q.y = b.position.y; q.a = b.angle; });
+    this.hasLast = true;
+  }
+  /** Blend for this frame: t = 0 is the previous step, 1 the newest. */
+  blend(t: number): void {
+    const k = this.hasLast ? t : 1, l = this.last, v = this.view, mix = (a: number, b: number) => a + (b - a) * k;
+    v.x = mix(l.x, this.x); v.y = mix(l.y, this.y); v.a = mix(l.a, this.angle);
+    this.wheels.forEach((b, i) => {
+      const q = (v.wheels[i] ??= { x: 0, y: 0, a: 0 }), p = l.wheels[i] ?? { x: b.position.x, y: b.position.y, a: b.angle };
+      q.x = mix(p.x, b.position.x); q.y = mix(p.y, b.position.y); q.a = mix(p.a, b.angle);
+    });
+  }
+  private localView(lx: number, ly: number): { x: number; y: number } {
+    const a = this.view.a, c = Math.cos(a), s = Math.sin(a);
+    return { x: this.view.x + lx * c - ly * s, y: this.view.y + lx * s + ly * c };
+  }
+
   private local(lx: number, ly: number): { x: number; y: number } {
     const a = this.chassis.angle, c = Math.cos(a), s = Math.sin(a);
     return { x: this.x + lx * c - ly * s, y: this.y + lx * s + ly * c };
@@ -183,10 +211,9 @@ export class Vehicle {
 
   /** Sync sprites to bodies and animate driver, struts, tracks. Called once per rendered frame. */
   render(dtSec: number, st: { throttle: boolean; brake: boolean; airTime: number; crashed: boolean }): void {
-    const s = this.stats, a = this.chassis.angle;
-    const at = (lx: number, ly: number) => this.local(lx, ly);
-    const vib = this.boosting ? (Math.random() - 0.5) * 1.2 : (Math.random() - 0.5) * 0.35 * this.wheelSpin;
-    const bp = at(0, vib);
+    const s = this.stats, a = this.view.a;
+    const at = (lx: number, ly: number) => this.localView(lx, ly);
+    const bp = at(0, 0);
     this.bodySprite.setPosition(bp.x, bp.y).setRotation(a);
 
     // head lags behind the chassis' acceleration on a little spring
@@ -201,7 +228,7 @@ export class Vehicle {
     ho.x = Phaser.Math.Clamp(ho.x + ho.vx, -7, 7); ho.y = Phaser.Math.Clamp(ho.y + ho.vy, -6, 6);
     this.driver.update(dtSec, { at, angle: a, throttle: st.throttle, brake: st.brake, boosting: this.boosting, airTime: st.airTime, speed: this.speed, uphill: a < -0.18, crashed: st.crashed, headOff: ho });
 
-    this.wheels.forEach((w, i) => this.wheelSprites[i].setPosition(w.position.x, w.position.y).setRotation(w.angle));
+    this.view.wheels.forEach((w, i) => this.wheelSprites[i].setPosition(w.x, w.y).setRotation(w.a));
 
     this.updateShadow();
 
@@ -220,7 +247,7 @@ export class Vehicle {
     s.wheelX.forEach((wx, i) => {
       if (i === this.lostWheel) return;
       const top = at(wx, -2);
-      const w = this.wheels[i].position;
+      const w = this.view.wheels[i];
       g.lineStyle(7, 0x3a3d44, 1); g.lineBetween(top.x, top.y, w.x, w.y);
       g.lineStyle(3, 0xf0b429, 1);
       const n = 6, dx = (w.x - top.x) / n, dy = (w.y - top.y) / n, len = Math.hypot(dx, dy) || 1;
@@ -231,7 +258,7 @@ export class Vehicle {
     });
     // ski under the front wheel
     if (s.ski) {
-      const w = this.wheels[1].position, r = s.wheelRadius[1];
+      const w = this.view.wheels[1], r = s.wheelRadius[1];
       const pt = (lx: number, ly: number) => ({ x: w.x + lx * cos - ly * sin, y: w.y + lx * sin + ly * cos });
       const p1 = pt(-22, r), p2 = pt(18, r), p3 = pt(26, r - 8);
       g.lineStyle(6, 0x23242a, 1); g.beginPath(); g.moveTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.lineTo(p3.x, p3.y); g.strokePath();
@@ -240,15 +267,15 @@ export class Vehicle {
     // tracks: a belt hull around rear wheel and front wheel (tank) or a rear idler (snowmobile)
     if (this.belt) {
       const b = this.belt; b.clear();
-      const w0 = this.wheels[0].position, r0 = s.wheelRadius[0] + 4;
-      const c2 = s.ski ? at(-56, s.suspensionLength - 4) : this.wheels[1].position;
+      const w0 = this.view.wheels[0], r0 = s.wheelRadius[0] + 4;
+      const c2 = s.ski ? at(-56, s.suspensionLength - 4) : this.view.wheels[1];
       const r2 = s.ski ? 10 : s.wheelRadius[1] + 4;
       const [A, B, rA, rB] = s.ski ? [c2, w0, r2, r0] : [w0, c2, r0, r2];
       const pts = beltHull(A, rA, B, rB);
       b.fillStyle(0x2a2b30, 1); b.fillPoints(pts, true);
       b.lineStyle(3, 0x4a4c55, 1); b.strokePoints(pts, true);
       // studs travel with the drive wheel
-      const phase = (this.wheels[0].angle * s.wheelRadius[0]) % 12;
+      const phase = (this.view.wheels[0].a * s.wheelRadius[0]) % 12;
       b.fillStyle(0x6a6d76, 1);
       let acc = 0;
       for (let q = 0; q < pts.length; q++) {
@@ -266,10 +293,10 @@ export class Vehicle {
   /** Soft shadow on the ground under the vehicle (sun is high and slightly to the right). */
   private updateShadow(): void {
     const s = this.stats;
-    const x = this.x - 14; // sun is up and to the right, so the shadow falls a little behind
+    const x = this.view.x - 14; // sun is up and to the right, so the shadow falls a little behind
     const gy = this.heightAt(x);
     if (gy > 1e8) return;
-    const bottom = this.y + (s.hover ? s.chassisHeight / 2 : s.suspensionLength + Math.max(...s.wheelRadius) - 6);
+    const bottom = this.view.y + (s.hover ? s.chassisHeight / 2 : s.suspensionLength + Math.max(...s.wheelRadius) - 6);
     const air = Math.max(0, gy - bottom);
     const f = Phaser.Math.Clamp(1 - air / 280, 0.12, 1);
     const span = s.hover ? s.chassisWidth : Math.abs(s.wheelX[1] - s.wheelX[0]) + s.wheelRadius[0] + s.wheelRadius[1] + 24;
@@ -279,7 +306,7 @@ export class Vehicle {
       .setDisplaySize(span * (0.7 + 0.3 * f) * 1.2, 20 * (0.55 + 0.45 * f)).setAlpha(0.6 * f);
     // darker contact spots right under each tyre
     this.contactShadows.forEach((cs, i) => {
-      const w = this.wheels[i].position, r = s.wheelRadius[i];
+      const w = this.view.wheels[i], r = s.wheelRadius[i];
       const wy = this.heightAt(w.x), gap = Math.max(0, wy - (w.y + r));
       const k = Phaser.Math.Clamp(1 - gap / 60, 0, 1);
       cs.setPosition(w.x - 3, wy + 6).setRotation(Math.atan2(this.heightAt(w.x + 10) - this.heightAt(w.x - 10), 20))
@@ -288,8 +315,8 @@ export class Vehicle {
   }
 
   exhaust(): { x: number; y: number; angle: number } {
-    const p = this.local(this.stats.exhaust.x, this.stats.exhaust.y);
-    return { ...p, angle: this.chassis.angle };
+    const p = this.localView(this.stats.exhaust.x, this.stats.exhaust.y);
+    return { ...p, angle: this.view.a };
   }
 
   /** A wheel breaks off and bounces away (tracked vehicles just sag). */

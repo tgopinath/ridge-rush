@@ -9,22 +9,56 @@ import { findOpponent, levelFor } from '../game/pvp/match';
 import { nickname } from '../game/pvp/names';
 import { alreadyRaced, ensureRating, loadGhost, myGhost, myUid, queryGhosts, type GhostMeta, type Rating } from '../game/pvp/net';
 import { challengeCode, challengeLink, friendly, parseChallenge, pendingChallenge, pvpStore, type RaceSetup } from '../game/pvp/race';
+import { available, live } from '../game/pvp/live';
+import { strongestOwned, vehiclePower } from '../game/profile';
+import { t } from '../i18n';
+import { LivePanel } from './Live';
 import { Teams } from './Teams';
 import { WorldArt } from './Worlds';
 
-type Seg = 'race' | 'team';
+type Seg = 'live' | 'race' | 'team';
 
 /** Online races against real players' ghosts, and racing teams. */
 export function RaceTab({ onRace, notify }: { onRace: (r: RaceSetup) => void; notify: (m: string) => void }) {
-  const [seg, setSeg] = useState<Seg>('race');
-  const pick = (s: Seg) => { audio.click(); setSeg(s); };
+  // live races show up once the server offers them; until then the tab is about ghosts
+  const [hasLive, setHasLive] = useState(liveSeen);
+  const touched = useRef(false), challenged = useRef(!!pendingChallenge.peek());
+  const [seg, setSeg] = useState<Seg>(liveSeen && !pendingChallenge.peek() ? 'live' : 'race');
+  useEffect(() => { let on = true; void available().then((ok) => { if (!on) return; if (ok && !liveSeen && !touched.current && !challenged.current) setSeg('live'); liveSeen = ok; setHasLive(ok); if (!ok) setSeg((s) => (s === 'live' ? 'race' : s)); }); return () => { on = false; }; }, []);
+  const pick = (s: Seg) => { touched.current = true; audio.click(); setSeg(s); };
   return (
     <div className="race-tab">
-      <div className="seg tabs" role="tablist" aria-label="Race or team">
-        <button role="tab" aria-selected={seg === 'race'} onClick={() => pick('race')}>Race</button>
-        <button role="tab" aria-selected={seg === 'team'} onClick={() => pick('team')}>Team</button>
+      <div className="seg tabs" role="tablist" aria-label="Race or team" style={{ gridTemplateColumns: `repeat(${hasLive ? 3 : 2}, 1fr)` }}>
+        {hasLive && <button role="tab" aria-selected={seg === 'live'} onClick={() => pick('live')}>🌍 {t('Live race')}</button>}
+        <button role="tab" aria-selected={seg === 'race'} onClick={() => pick('race')}>👻 {t('Race a ghost')}</button>
+        <button role="tab" aria-selected={seg === 'team'} onClick={() => pick('team')}>🛡️ {t('Team')}</button>
       </div>
-      {seg === 'race' ? <RaceSetupView onRace={onRace} notify={notify} /> : <Teams notify={notify} />}
+      {seg === 'live' ? <LiveView notify={notify} /> : seg === 'race' ? <RaceSetupView onRace={onRace} notify={notify} /> : <Teams notify={notify} />}
+    </div>
+  );
+}
+
+let liveSeen = false;
+
+/** Roads you own and have the power for (the Green Hills always count). */
+const roads = (p: { ownedWorlds: string[] }) => WORLDS.filter((w) => w.id === 'green-hills' || (p.ownedWorlds.includes(w.id) && w.minPower <= vehiclePower(strongestOwned())));
+
+function Roads({ list, world, pick }: { list: typeof WORLDS; world: string; pick: (id: string) => void }) {
+  return (
+    <div className="race-worlds" role="radiogroup" aria-label={t('Worlds')}>
+      {list.map((w) => <button key={w.id} role="radio" aria-checked={w.id === world} className={`race-world ${w.id === world ? 'on' : ''}`} onClick={() => { audio.click(); pick(w.id); }}><WorldArt w={w} /><span>{t(w.name)}</span></button>)}
+    </div>
+  );
+}
+
+function LiveView({ notify }: { notify: (m: string) => void }) {
+  const p = useProfile(), list = roads(p);
+  const { phase } = useSyncExternalStore(live.subscribe, live.get);
+  const [world, setWorld] = useState(() => (list.some((w) => w.id === p.selectedWorld) ? p.selectedWorld : 'green-hills'));
+  return (
+    <div className="race-setup">
+      <LivePanel world={world} notify={notify} />
+      {phase !== 'lobby' && phase !== 'race' && <section className="pcard race-pick"><Roads list={list} world={world} pick={setWorld} /></section>}
     </div>
   );
 }
@@ -34,8 +68,8 @@ interface Rival { meta: GhostMeta; ghost: RaceSetup['ghost']; rated: boolean; ch
 function RaceSetupView({ onRace, notify }: { onRace: (r: RaceSetup) => void; notify: (m: string) => void }) {
   const p = useProfile();
   const { nick } = useSyncExternalStore(pvpStore.subscribe, pvpStore.get);
-  const owned = WORLDS.filter((w) => p.ownedWorlds.includes(w.id));
-  const [world, setWorld] = useState(() => (p.ownedWorlds.includes(p.selectedWorld) ? p.selectedWorld : owned[0]?.id ?? 'green-hills'));
+  const owned = roads(p);
+  const [world, setWorld] = useState(() => (owned.some((w) => w.id === p.selectedWorld) ? p.selectedWorld : owned[0]?.id ?? 'green-hills'));
   const [status, setStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
   const [uid, setUid] = useState('');
   const [rating, setRating] = useState<Rating | null>(null);
@@ -112,12 +146,11 @@ function RaceSetupView({ onRace, notify }: { onRace: (r: RaceSetup) => void; not
     if (status === 'ready') ensureRating(n).then(setRating, () => undefined);
   }
 
-  if (status === 'loading') return <p className="muted lb-empty">Connecting…</p>;
+  if (status === 'loading') return <p className="muted lb-empty">{t('Loading…')}</p>;
   if (status === 'offline') return (
     <div className="pcard lb-off">
-      <b>You’re offline</b>
-      <p className="muted small">Races are against other drivers’ ghosts, so they need the internet. Everything else works offline.</p>
-      <button className="btn" onClick={() => void load()}>Try again</button>
+      <b>📡 {t('You’re offline')}</b>
+      <button className="btn" onClick={() => void load()}>{t('Try again')}</button>
     </div>
   );
 
@@ -128,29 +161,21 @@ function RaceSetupView({ onRace, notify }: { onRace: (r: RaceSetup) => void; not
         <div className="race-me-row">
           <span className="avatar" aria-hidden>👻</span>
           <div className="grow">
-            <span className="label">Your race name</span>
             <b className="race-nick">{nick}</b>
           </div>
-          <button className="btn small-btn" onClick={newName} aria-label="Pick a new random race name">New name</button>
+          <button className="btn small-btn" onClick={newName} aria-label={t('New name')}>🎲</button>
         </div>
         <div className="race-stats">
-          <div><span>Rating</span><b>{rating?.r ?? 1000}</b><small>{tier(rating?.r ?? 1000)}</small></div>
-          <div><span>Won</span><b>{rating?.wins ?? 0}</b><small>of {rating?.games ?? 0}</small></div>
-          <div><span>Your ghost</span><b>{own ? formatScore(own.score) : '—'}</b><small>{WORLD_BY_ID[world].name}</small></div>
+          <div><span>{t('Rating')}</span><b>{rating?.r ?? 1000}</b><small>{tier(rating?.r ?? 1000)}</small></div>
+          <div><span>{t('Won')}</span><b>{rating?.wins ?? 0}</b><small>/ {rating?.games ?? 0}</small></div>
+          <div><span>👻</span><b>{own ? formatScore(own.score) : '—'}</b><small>{t(WORLD_BY_ID[world].name)}</small></div>
         </div>
         {!ok.ok && <p className="muted small race-note">{ok.why}</p>}
       </section>
 
       <section className="pcard race-pick">
-        <span className="label">Course · first to {RACE_M.toLocaleString()} m</span>
-        <div className="race-worlds" role="radiogroup" aria-label="Course">
-          {owned.map((w) => (
-            <button key={w.id} role="radio" aria-checked={w.id === world} className={`race-world ${w.id === world ? 'on' : ''}`} onClick={() => { audio.click(); setWorld(w.id); setRival(null); setNote(null); }}>
-              <WorldArt w={w} /><span>{w.name}</span>
-            </button>
-          ))}
-        </div>
-        {!rival && <button className="btn primary wide" disabled={busy} onClick={() => void findRival()}>{busy ? 'Looking…' : 'Find a rival'}</button>}
+        <Roads list={owned} world={world} pick={(id) => { setWorld(id); setRival(null); setNote(null); }} />
+        {!rival && <button className="btn primary wide" disabled={busy} onClick={() => void findRival()}>{busy ? t('Finding a rival…') : t('Find a rival')}</button>}
         {note && <p className="muted small race-note" role="status">{note}</p>}
         {rival && (
           <div className="rival" aria-live="polite">
@@ -160,30 +185,24 @@ function RaceSetupView({ onRace, notify }: { onRace: (r: RaceSetup) => void; not
                 <b className="rival-name">{rival.meta.name}</b>
                 <span className="muted small">{tier(rival.meta.r)} · rating {rival.meta.r} · {VEHICLE_BY_ID[rival.meta.veh]?.name ?? 'Jeep'}</span>
               </div>
-              <span className={`pill ${rival.rated ? 'rated' : ''}`}>{rival.rated ? 'Rated' : 'Friendly'}</span>
+              <span className={`pill ${rival.rated ? 'rated' : ''}`} title={rival.why ?? ''} aria-label={rival.rated ? 'Rated' : 'Friendly'}>{rival.rated ? '🏆' : '🤝'}</span>
             </div>
-            <p className="rival-best">Their run: <b>{formatScore(rival.meta.score)}</b>{rival.meta.score < RACE_M ? ' (their run ended there)' : ' to the flag'}</p>
-            {rival.why && <p className="muted small">{rival.why}</p>}
+            <p className="rival-best">{rival.meta.score < RACE_M ? '💥' : '🏁'} <b>{formatScore(rival.meta.score)}</b></p>
             <div className="row">
-              {!rival.challenge && <button className="btn" disabled={busy} onClick={() => void findRival()}>Another rival</button>}
-              <button className="btn primary race-go" onClick={start}>Race!</button>
+              {!rival.challenge && <button className="btn" disabled={busy} onClick={() => void findRival()}>{t('New rival')}</button>}
+              <button className="btn primary race-go" onClick={start}>{t('Start race')}</button>
             </div>
           </div>
         )}
       </section>
 
       <section className="pcard race-friend">
-        <b>Challenge a friend</b>
-        {own
-          ? <p className="muted small">Send a link to your ghost on {WORLD_BY_ID[world].name}. Friendly races don’t change ratings.</p>
-          : <p className="muted small">Make a global top 50 on {WORLD_BY_ID[world].name} first: that run becomes your ghost.</p>}
-        {own && <button className="btn wide" onClick={() => void share()}>Share my ghost</button>}
+        {own && <button className="btn wide" onClick={() => void share()}>👻 📤</button>}
         <form className="code-row" onSubmit={(e) => { e.preventDefault(); const c = parseChallenge(code); if (c) void openChallenge(c.world, c.uid); else setNote('That doesn’t look like a challenge code.'); }}>
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste a challenge code or link" aria-label="Challenge code" autoComplete="off" spellCheck={false} />
-          <button className="btn" disabled={!code.trim() || busy}>Open</button>
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="👻 …" aria-label="Challenge code" autoComplete="off" spellCheck={false} />
+          <button className="btn" disabled={!code.trim() || busy}>{t('Join')}</button>
         </form>
       </section>
-      <p className="muted small race-foot">Races don’t earn coins. A rated race moves your rating and adds race points to your team’s week.</p>
     </div>
   );
 }

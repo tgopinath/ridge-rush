@@ -242,6 +242,16 @@ export function buildTextures(scene: Phaser.Scene): void {
 
   // ---------- Particles ----------
   g.clear(); g.fillStyle(0xffffff, 1); g.fillCircle(16, 16, 16); g.generateTexture('puff', 32, 32);
+  // soft, lumpy smoke: overlapping fading blobs
+  if (!scene.textures.exists('smoke')) {
+    const t = scene.textures.createCanvas('smoke', 96, 96)!, c = t.getContext();
+    for (const [x, y, r] of [[48, 50, 40], [30, 42, 24], [64, 38, 26], [58, 64, 24], [34, 62, 22]]) {
+      const f = c.createRadialGradient(x, y, 0, x, y, r);
+      f.addColorStop(0, 'rgba(255,255,255,0.55)'); f.addColorStop(0.55, 'rgba(255,255,255,0.26)'); f.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = f; c.fillRect(0, 0, 96, 96);
+    }
+    t.refresh();
+  }
   g.clear(); g.fillStyle(0xffffff, 1); g.fillCircle(8, 8, 8); g.generateTexture('dot', 16, 16);
   g.clear();
   g.fillStyle(0xffffff, 1);
@@ -383,6 +393,24 @@ export function buildTextures(scene: Phaser.Scene): void {
   g.fillStyle(0xd9dbe2, 1); g.slice(40, 40, 32, Math.PI * 0.85, Math.PI * 2.15, false); g.fillPath();
   g.fillStyle(0xff3b1f, 1); g.fillCircle(40, 18, 5);
   g.generateTexture('antenna', (80) * HQ, (152) * HQ);
+  // ---- decor for the newer worlds ----
+  const deco = (key: string, w: number, h: number, draw: () => void) => { g.clear(); g.scaleCanvas(HQ, HQ); draw(); g.generateTexture(key, w * HQ, h * HQ); };
+  const P = (...n: number[]) => { const o: { x: number; y: number }[] = []; for (let i = 0; i < n.length; i += 2) o.push({ x: n[i], y: n[i + 1] }); return o; };
+  deco('coco', 130, 170, () => {
+    g.lineStyle(9, 0x9a6a3e, 1); g.strokePoints(P(56, 170, 60, 120, 68, 78, 78, 44)); g.lineStyle(2, 0x6b4527, 1); for (let i = 0; i < 9; i++) g.lineBetween(54 + i * 2.6, 158 - i * 13, 64 + i * 2.6, 156 - i * 13);
+    for (const [x, y, c] of [[8, 58, 0x1f7a4a], [22, 22, 0x2f9a5c], [70, 4, 0x3aa968], [118, 20, 0x2f9a5c], [126, 60, 0x1f7a4a]] as const) { g.fillStyle(c, 1); g.fillPoints(P(78, 40, (78 + x) / 2 - 2, (40 + y) / 2 - 15, x, y, (78 + x) / 2 + 4, (40 + y) / 2 + 3), true); }
+    g.fillStyle(0x7a4a26, 1); g.fillCircle(72, 48, 6); g.fillCircle(84, 50, 6);
+  });
+  deco('hut', 120, 96, () => { g.fillStyle(0x8a5a34, 1); g.fillRect(18, 44, 6, 52); g.fillRect(96, 44, 6, 52); g.fillRect(18, 66, 84, 8); g.fillStyle(0xd9a65a, 1); g.fillPoints(P(4, 48, 60, 6, 116, 48), true); g.fillStyle(0xb8823e, 1); g.fillPoints(P(4, 48, 60, 36, 116, 48, 110, 54, 10, 54), true); g.fillStyle(0xd8412f, 1); g.fillCircle(46, 60, 6); g.fillStyle(0xf6b81c, 1); g.fillCircle(62, 60, 6); });
+  deco('mushroom', 70, 66, () => { g.fillStyle(0xf3e3c6, 1); g.fillRoundedRect(28, 30, 14, 36, 5); g.fillStyle(0xc93a5a, 1); g.slice(35, 34, 30, Math.PI, 0, false); g.fillPath(); g.fillStyle(0xffe9ef, 1); g.fillCircle(24, 22, 5); g.fillCircle(40, 14, 6); g.fillCircle(54, 26, 4); });
+  deco('hoodoo', 90, 170, () => { for (const [y, w, c] of [[140, 62, 0xb5502f], [112, 50, 0xd06c40], [84, 56, 0xb5502f], [56, 40, 0xe08a55], [22, 64, 0xc05a36]] as const) { g.fillStyle(c, 1); g.fillRoundedRect(45 - w / 2, y, w, 34, 9); g.fillStyle(0xffd0a0, 0.22); g.fillRoundedRect(45 - w / 2 + 5, y + 4, w * 0.3, 24, 6); } });
+  deco('dead-tree', 130, 170, () => { g.lineStyle(11, 0x2b2030, 1); g.strokePoints(P(62, 170, 60, 110, 66, 70)); g.lineStyle(6, 0x2b2030, 1); g.strokePoints(P(61, 112, 34, 84, 26, 48)); g.strokePoints(P(64, 86, 96, 60, 108, 26)); g.strokePoints(P(66, 72, 60, 38, 68, 8)); g.lineStyle(3, 0x2b2030, 1); g.strokePoints(P(34, 84, 8, 72)); g.strokePoints(P(96, 60, 124, 56)); g.strokePoints(P(62, 40, 44, 18)); });
+  deco('lantern', 54, 120, () => { g.fillStyle(0x1a1420, 1); g.fillRect(12, 0, 5, 120); g.fillRect(12, 4, 28, 4); g.fillStyle(0xffb43a, 0.22); g.fillCircle(38, 28, 16); g.fillStyle(0xffb43a, 1); g.fillRoundedRect(30, 18, 16, 20, 5); g.fillStyle(0xfff0b0, 1); g.fillCircle(38, 28, 4); g.fillStyle(0x1a1420, 1); g.fillRect(29, 14, 18, 5); g.fillRect(29, 37, 18, 4); });
+  deco('lava-rock', 90, 64, () => { g.fillStyle(0x2a1e22, 1); g.fillPoints(P(2, 64, 12, 26, 34, 6, 58, 12, 82, 34, 88, 64), true); g.lineStyle(4, 0xff5a1f, 1); g.strokePoints(P(26, 14, 34, 32, 26, 46, 36, 64)); g.strokePoints(P(34, 32, 56, 38, 66, 60)); g.lineStyle(1.6, 0xffd06a, 1); g.strokePoints(P(26, 14, 34, 32, 26, 46, 36, 64)); });
+  deco('crystal', 96, 110, () => { for (const [x, w, h, c, l] of [[14, 22, 60, 0x4a7fe0, 0x9fc8ff], [62, 24, 72, 0x9a5ae0, 0xd9b0ff], [34, 30, 104, 0x35c4e0, 0xb8f6ff]] as const) { g.fillStyle(c, 1); g.fillPoints(P(x, 110, x, 110 - h * 0.72, x + w / 2, 110 - h, x + w, 110 - h * 0.72, x + w, 110), true); g.fillStyle(l, 0.75); g.fillPoints(P(x, 110, x, 110 - h * 0.72, x + w / 2, 110 - h, x + w * 0.42, 110), true); } });
+  deco('dome', 150, 84, () => { g.fillStyle(0xdfe6ee, 1); g.slice(75, 78, 62, Math.PI, 0, false); g.fillPath(); g.lineStyle(3, 0x8d99a8, 1); for (const r of [22, 44]) g.strokeEllipse(75, 78, r * 2, 122); g.fillStyle(0x2f6fd6, 0.8); g.fillRoundedRect(62, 52, 26, 26, 6); g.fillStyle(0x6b7684, 1); g.fillRect(6, 76, 138, 8); });
+  deco('neon-post', 80, 170, () => { g.fillStyle(0x161937, 1); g.fillRect(36, 40, 8, 130); g.fillRoundedRect(8, 6, 64, 62, 8); g.lineStyle(9, 0xff3fb0, 0.25); g.strokeRoundedRect(12, 10, 56, 54, 7); g.lineStyle(3, 0xff8ad4, 1); g.strokeRoundedRect(12, 10, 56, 54, 7); g.lineStyle(9, 0x2de0ff, 0.25); g.strokePoints(P(26, 46, 40, 24, 54, 46)); g.lineStyle(3.5, 0x9af4ff, 1); g.strokePoints(P(26, 46, 40, 24, 54, 46)); });
+  deco('prayer-flags', 150, 130, () => { g.fillStyle(0x5b4636, 1); g.fillRect(8, 0, 5, 130); g.fillRect(137, 14, 5, 116); g.lineStyle(2, 0x2a1a14, 1); const c = [0x2f6fd6, 0xffffff, 0xd8412f, 0x2f9a5c, 0xf6b81c]; let py = 6; for (let i = 0; i <= 9; i++) { const x = 12 + i * 14, y = 6 + i * 1.3 + Math.sin((i / 9) * Math.PI) * 26; if (i) g.lineBetween(x - 14, py, x, y); if (i && i < 9) { g.fillStyle(c[i % 5], 1); g.fillRect(x - 5, y, 11, 15); } py = y; } });
   // sky bodies
   g.clear(); g.scaleCanvas(HQ, HQ);
   g.fillStyle(0x2f6fd6, 1); g.fillCircle(64, 64, 56);

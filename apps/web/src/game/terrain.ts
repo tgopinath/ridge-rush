@@ -112,7 +112,7 @@ export class Terrain {
     for (let q = 0; q < n; q += 2) g.lineBetween(pts[q].x, pts[q].y + 4, pts[q + 1].x, pts[q + 1].y + 4);
     // kerb stones along the far side, painted in two colours
     const k = this.scene.add.graphics().setDepth(1.4);
-    const kerb: [number, number] = this.world.id === 'desert' ? [0xf7e3b8, 0xc23b2a] : this.world.id === 'snow' ? [0xffffff, 0xd8412f] : this.world.id === 'moon' ? [0xe9e2ff, 0x2de0c2] : [0xfff6e0, 0x2a2628];
+    const kerb: [number, number] = this.world.id === 'desert' ? [0xf7e3b8, 0xc23b2a] : this.world.id === 'snow' ? [0xffffff, 0xd8412f] : this.world.id === 'moon' ? [0xe9e2ff, 0x2de0c2] : this.world.difficulty > 1 ? [this.world.palette.grassLight, this.world.palette.nearHills] : [0xfff6e0, 0x2a2628];
     for (let kx = x0 + 10, q = 0; kx < x0 + CHUNK_W - 20; kx += 60, q++) {
       const a = kx, b = kx + 34, ya = top(a), yb = top(b);
       k.fillStyle(0x2a1a14, 1); k.fillPoints([{ x: a - 2, y: ya + 4 }, { x: a - 1, y: ya - 21 }, { x: b + 1, y: yb - 21 }, { x: b + 2, y: yb + 4 }], true);

@@ -21,3 +21,16 @@ export const UPGRADE_ICONS: Record<string, () => React.JSX.Element> = {
   stability: S('M12 3v18M5 7h14M5 7l-3 7a4 4 0 0 0 6 0zM19 7l-3 7a4 4 0 0 0 6 0zM8 21h8'),
 };
 export const Pen = () => <svg className="pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" /></svg>;
+
+export const Trophy = () => <svg className="gi" viewBox="0 0 24 24" aria-hidden><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5 5 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A5 5 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4z" fill="currentColor" /></svg>;
+export const Flag = () => <svg className="gi" viewBox="0 0 24 24" aria-hidden><path d="M5 2h2v20H5z" fill="currentColor" /><path d="M8 4h13v10H8z" fill="#fffaf0" stroke="currentColor" strokeWidth="1.5" /><path d="M8 4h3.3v3.3H8zM14.5 4h3.3v3.3h-3.3zM11.3 7.3h3.2v3.4h-3.2zM17.8 7.3H21v3.4h-3.2zM8 10.7h3.3V14H8zM14.5 10.7h3.3V14h-3.3z" fill="currentColor" /></svg>;
+/** Small filled icons for facts shown as meters. */
+const F = (d: string) => () => <svg className="gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
+export const Grip = F('M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3');
+export const Gravity = F('M12 3v13M6 11l6 6 6-6M5 21h14');
+export const Speed = F('M4 18a9 9 0 1 1 16 0M12 14l5-6');
+export const Bolt = F('M13 2 5 14h6l-1 8 8-12h-6z');
+export const Shield = F('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z');
+export const Air = F('M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7');
+export const Crack = F('M4 5h16v14H4zM13 5l-3 5 4 2-4 7');
+export const Draw = () => <svg viewBox="0 0 112 64" className="draw-art" aria-hidden><rect width="112" height="64" rx="6" fill="#0b464a" /><path d="M0 48C18 48 22 28 38 28s18 18 34 14 18-22 40-22v44H0z" fill="#c9a27a" /><path d="M0 48C18 48 22 28 38 28s18 18 34 14 18-22 40-22" fill="none" stroke="#f6b81c" strokeWidth="4" strokeDasharray="7 5" /><path d="m84 6 8 8-18 18-10 2 2-10z" fill="#fff3d9" stroke="#2a1a14" strokeWidth="2.5" strokeLinejoin="round" /></svg>;
