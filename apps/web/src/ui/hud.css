@@ -207,3 +207,38 @@ html, body {
 #hud .icon-btn[hidden], #hud .btn[hidden] { display: none; }
 /* never over an open panel */
 #hud:has(.overlay:not([hidden])) .rotate-hint { display: none; }
+
+/* ---------- races against ghosts: live gap and result ---------- */
+.race-bar {
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--sa-t) + 8.4em + 14px); width: min(24em, calc(100vw - 32px));
+  background: #fffaf0; border: 2.5px solid var(--ink); border-radius: 8px; box-shadow: 0 3px 0 var(--ink); padding: 0.45em 0.7em 0.55em; display: grid; gap: 0.35em; z-index: 2;
+}
+.race-bar[hidden] { display: none; }
+.race-line { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6em; }
+.race-name { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-gap { font: 900 1.2em/1 var(--font-num); font-variant-numeric: tabular-nums; padding: 0.15em 0.45em 0.05em; border-radius: 5px; border: 2px solid var(--ink); background: var(--board); white-space: nowrap; }
+.race-bar.ahead .race-gap { background: var(--leaf); color: #fff8e8; }
+.race-bar.behind .race-gap { background: var(--vermilion); color: #fff8e8; }
+.race-track { position: relative; height: 10px; border-radius: 5px; background: rgba(42, 26, 20, 0.14); border: 2px solid var(--ink); margin-right: 14px; }
+.race-flag { position: absolute; right: -14px; top: -6px; width: 12px; height: 18px; background: conic-gradient(#111 25%, #fff 0 50%, #111 0 75%, #fff 0) 0 0 / 6px 6px; border: 1.5px solid var(--ink); }
+.race-dot { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid var(--ink); transition: left 0.15s linear; }
+.race-dot.me { background: var(--vermilion); z-index: 1; }
+.race-dot.them { background: #a8ecff; }
+#hud.racing .toasts { top: calc(var(--sa-t) + 8.4em + 14px + 4.2em); }
+@media (orientation: portrait) and (max-width: 600px) {
+  .race-bar { top: calc(var(--sa-t) + 128px); }
+  #hud.racing .toasts { top: calc(var(--sa-t) + 196px); }
+}
+@media (max-height: 420px) {
+  /* landscape phones: in the gap between the condition board and the pause button */
+  .race-bar { top: calc(var(--sa-t) + 10px); left: auto; right: calc(var(--sa-r) + 74px); transform: none; width: clamp(150px, 26vw, 250px); padding: 0.35em 0.55em 0.45em; }
+  #hud.racing .toasts { top: calc(var(--sa-t) + 112px); }
+}
+.race-vs { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--ink); border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; }
+.race-vs div { background: #fffaf0; padding: 0.6em 0.3em; display: grid; gap: 3px; }
+.race-vs span { font-size: 0.8em; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-vs b { font: 900 1.5em var(--font-num); font-variant-numeric: tabular-nums; }
+.race-vs .them { background: #e9fbff; }
+.race-rating { margin: 0; font-weight: 700; font-size: 0.95em; }
+.race-rating.up b { color: var(--good); } .race-rating.down b { color: var(--danger); } .race-rating.bad { color: var(--danger); }
+.race-over > .btn { justify-self: center; min-width: 10em; }

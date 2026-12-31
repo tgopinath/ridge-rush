@@ -8,3 +8,12 @@ dist/
 .vercel
 firestore-debug.log
 firebase-debug.log
+
+# online races: generated rules files (see scripts/merge-rules.mjs, scripts/splice-local.mjs)
+firebase/pvp/firestore.rules
+firebase/pvp/live-backup.rules
+firebase/pvp/.merged-from-live
+*-debug.log
+!.env.pvp
+firebase/pvp/shared-snapshot.local.rules
+apps/web/e2e/shots/

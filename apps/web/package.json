@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "dev:emulators": "vite --mode emulators"
+    "dev:emulators": "vite --mode emulators",
+    "test:rules:run": "vitest run --config vitest.rules.config.ts",
+    "dev:pvp": "vite --mode pvp --port 5321 --strictPort"
   },
   "dependencies": {
     "firebase": "^12.19.0",
@@ -18,8 +20,10 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.1",
     "typescript": "5.9",
     "vite": "^7.3.8",
     "vitest": "^3.2.7"

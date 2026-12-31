@@ -18,8 +18,11 @@ import type { GameOverReason, WorldDef } from '@shared/types/game';
 import { eventStore, eventWorld, recordEvent, RULES, type EventRun, type EventResult } from './events';
 import { runEnded } from './leaderboard';
 import { Condition, DAMAGE, hazardHit, landing, PART_FAIL, PARTS, type Part, wheelLossKills } from './damage';
+import { GhostRecorder, INPUT, poseAt, gap, RACE_M } from './pvp/ghost';
+import { afterWorldRun, raceHud, raceResult, settleRace, type RaceSetup } from './pvp/race';
+import { vehicleTexture, wheelTexture } from './vehicleArt';
 
-export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean; event?: EventRun }
+export interface RunConfig { vehicleId: string; worldId: string; lineup?: boolean; event?: EventRun; race?: RaceSetup }
 
 const TEX_SCALE_MARK = TEX_SCALE * 1.6;
 export const QUALITY_NOW = QUALITY[loadSettings().quality];
@@ -214,6 +217,10 @@ export class GameScene extends Phaser.Scene {
   private runTime = 0;
   private stats!: ReturnType<typeof applyUpgrades>;
   private markers: Phaser.GameObjects.GameObject[] = [];
+  // online races: this run's recording, the rival's ghost drawn on the road, and the race clock (physics steps)
+  private rec: GhostRecorder | null = null;
+  private raceSteps = 0;
+  private ghostArt: { body: Phaser.GameObjects.Image; wheels: { img: Phaser.GameObjects.Image; x: number; y: number; r: number }[]; tag: Phaser.GameObjects.Text } | null = null;
 
   constructor() { super('game'); }
 
@@ -223,7 +230,8 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     const ev = this.cfg.event;
-    this.world = ev ? eventWorld(ev) : WORLD_BY_ID[this.cfg.worldId] ?? GREEN_HILLS;
+    const race = this.cfg.race;
+    this.world = ev ? eventWorld(ev) : WORLD_BY_ID[race?.world ?? this.cfg.worldId] ?? GREEN_HILLS;
     (this.scene.get('bg') as BackgroundScene).setWorld(this.world);
     const def = VEHICLE_BY_ID[this.cfg.vehicleId] ?? VEHICLES[0];
     const stats = applyUpgrades(def, upgradesOf(def.id));
@@ -276,11 +284,21 @@ export class GameScene extends Phaser.Scene {
     this.createParticles();
     this.listenCollisions();
     this.drawMarkers();
-    bus.emit('run-start', { test: !!ev?.test, custom: !!custom });
-    this.events.once('shutdown', () => { this.markers.forEach((m) => m.destroy()); this.markers = []; this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll(); });
+    // record world runs and races (a ghost others can race); events, tracks and the showroom aren't recorded
+    this.rec = !this.cfg.lineup && !ev ? new GhostRecorder(this.startX) : null;
+    this.raceSteps = 0;
+    this.ghostArt = race ? this.makeGhostArt(race) : null;
+    Object.assign(raceHud, { on: !!race, name: race?.opp.name ?? '', me: 0, them: 0, gapM: 0, gapS: null, themDone: false, finish: RACE_M });
+    if (race) this.drawFinishGate(this.startX + RACE_M * PX_PER_METRE);
+    bus.emit('run-start', { test: !!ev?.test, custom: !!custom, race: !!race });
+    this.events.once('shutdown', () => {
+      this.markers.forEach((m) => m.destroy()); this.markers = []; this.jeep.destroy(); this.lineup.forEach((v) => v.destroy()); this.pickups.destroyAll(); this.terrain.destroyAll();
+      if (this.ghostArt) { this.ghostArt.body.destroy(); this.ghostArt.tag.destroy(); this.ghostArt.wheels.forEach((w) => w.img.destroy()); this.ghostArt = null; }
+      raceHud.on = false;
+    });
     this.dust.setParticleTint(this.world.palette.dust);
-    if (!this.cfg.lineup && !ev) beginRun(def.id, this.world.id);
-    bus.emit('toast', ev ? `${ev.title}${ev.goals.length ? ` · reach ${ev.goals[0].toLocaleString()} m` : this.finishX ? ' · reach the finish' : ''}` : 'Easy on the throttle. No repairs up here!', 'good');
+    if (!this.cfg.lineup && !ev && !race) beginRun(def.id, this.world.id);
+    bus.emit('toast', race ? `Race ${race.opp.name}: first to ${RACE_M.toLocaleString()} m!` : ev ? `${ev.title}${ev.goals.length ? ` · reach ${ev.goals[0].toLocaleString()} m` : this.finishX ? ' · reach the finish' : ''}` : 'Easy on the throttle. No repairs up here!', 'good');
     audio.playMusic('drive');
   }
 
@@ -299,6 +317,43 @@ export class GameScene extends Phaser.Scene {
       for (let r = 0; r < 3; r++) for (let c = 0; c < w / sq; c++) { g.fillStyle((r + c) % 2 ? 0x111111 : 0xffffff, 1); g.fillRect(x - w / 2 + 2 + c * sq, top + r * sq, sq, sq); }
       this.markers.push(g, this.add.text(x, top - 22, 'FINISH', { ...font, fontSize: '28px', color: '#ffffff' }).setResolution(2).setOrigin(0.5).setDepth(1.5));
     }
+  }
+
+  /** Chequered gate across the road (custom-track finishes and the race finish line). */
+  private drawFinishGate(x: number): void {
+    const font = { fontFamily: '"Overpass", system-ui, sans-serif', fontStyle: '600', stroke: '#0e121a', strokeThickness: 4 };
+    const y = this.terrain.heightAt(x), g = this.add.graphics().setDepth(1.5);
+    const top = y - 230, w = 150, sq = 15;
+    g.fillStyle(0x2a2f38, 1); g.fillRect(x - w / 2 - 6, top, 8, y - top + 10); g.fillRect(x + w / 2 - 2, top, 8, y - top + 10);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < w / sq; c++) { g.fillStyle((r + c) % 2 ? 0x111111 : 0xffffff, 1); g.fillRect(x - w / 2 + 2 + c * sq, top + r * sq, sq, sq); }
+    this.markers.push(g, this.add.text(x, top - 22, 'FINISH', { ...font, fontSize: '28px', color: '#ffffff' }).setResolution(2).setOrigin(0.5).setDepth(1.5));
+  }
+
+  /** The rival's ghost: their vehicle, see-through and tinted, with their nickname above it. */
+  private makeGhostArt(race: RaceSetup): NonNullable<GameScene['ghostArt']> {
+    const def = VEHICLE_BY_ID[race.opp.veh] ?? VEHICLES[0], c = defaultCustom(def.id);
+    const tex = vehicleTexture(this, def, c);
+    const body = this.add.image(0, 0, tex.key).setOrigin(tex.originX, tex.originY).setScale(TEX_SCALE).setDepth(4.2).setAlpha(0.5).setTint(0xa8ecff);
+    const wkey = wheelTexture(this, c.rim, c.tyre);
+    const wheels = def.hover ? [] : def.wheelX.map((x, i) => ({ x, y: def.suspensionLength - 3, r: def.wheelRadius[i], hidden: !!def.hideWheels || (!!def.ski && i === 1) }))
+      .filter((w) => !w.hidden).map((w) => ({ ...w, img: this.add.image(0, 0, wkey).setScale(w.r / (48 * HQ)).setDepth(4.25).setAlpha(0.5).setTint(0xa8ecff) }));
+    const tag = this.add.text(0, 0, `👻 ${race.opp.name}`, { fontFamily: '"Overpass", system-ui, sans-serif', fontSize: '22px', fontStyle: '800', color: '#e8fbff', stroke: '#0e3a4a', strokeThickness: 5 }).setResolution(2).setOrigin(0.5, 1).setDepth(8);
+    return { body, wheels, tag };
+  }
+
+  /** Move the ghost to where the rival was at this point of their run; publish the gap for the HUD. */
+  private updateGhost(): void {
+    const race = this.cfg.race, art = this.ghostArt;
+    if (!race || !art) return;
+    const t = this.raceSteps / 60, p = poseAt(race.ghost, t);
+    const x = p.x + this.startX, cos = Math.cos(p.a), sin = Math.sin(p.a);
+    art.body.setPosition(x, p.y).setRotation(p.a);
+    for (const w of art.wheels) w.img.setPosition(x + w.x * cos - w.y * sin, p.y + w.x * sin + w.y * cos).setRotation(p.x / w.r);
+    art.tag.setPosition(x, p.y - 95);
+    const near = Math.abs(x - this.jeep.x) < 160;
+    art.body.setAlpha(near ? 0.32 : 0.5); art.wheels.forEach((w) => w.img.setAlpha(near ? 0.32 : 0.5));
+    const me = this.maxX / PX_PER_METRE, g = gap(race.ghost, t, me);
+    Object.assign(raceHud, { me, them: p.metres, gapM: g.metres, gapS: g.seconds, themDone: p.done });
   }
 
   private freshCondition(): Condition {
@@ -400,6 +455,10 @@ export class GameScene extends Phaser.Scene {
       const before = { x: j.chassis.velocity.x, y: j.chassis.velocity.y };
       this.matter.world.step(PHYSICS_STEP_MS);
       this.measureContacts();
+      if (!this.over) {
+        this.raceSteps++;
+        this.rec?.step(j.x, j.y, j.angle, alive ? (controls.gas ? INPUT.gas : 0) | (controls.brake ? INPUT.brake : 0) | (controls.nitro && j.boosting ? INPUT.nitro : 0) : 0);
+      }
       if (!this.cfg.lineup) {
         if (!j.grounded) this.airSteps++;
         else { if (this.airSteps > 6) this.touchDown(before); this.airSteps = 0; }
@@ -410,6 +469,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (alive && !this.cfg.lineup) this.runLogic(dt, time);
+    this.updateGhost();
     for (const v of this.lineup) v.render(dt, { throttle: false, brake: false, airTime: 0, crashed: false });
     this.updateEffects(dt, alive);
     j.render(dt, { throttle: alive && controls.gas, brake: alive && controls.brake, airTime: this.airTime, crashed: this.crashed });
@@ -452,6 +512,13 @@ export class GameScene extends Phaser.Scene {
       this.sparkle.setParticleTint(0xffffff).emitParticleAt(j.x, j.y - 40, Math.ceil(30 * this.q.particles));
       this.finish('finished');
       return;
+    }
+    const race = this.cfg.race;
+    if (race) {
+      const m = this.maxX / PX_PER_METRE;
+      if (m >= RACE_M) { this.sparkle.setParticleTint(0xffffff).emitParticleAt(j.x, j.y - 40, Math.ceil(30 * this.q.particles)); this.finish('finished'); return; }
+      // the rival's run ended before the finish and you've gone past it: the race is yours
+      if (raceHud.themDone && race.opp.d < RACE_M && Math.floor(m) > race.opp.d) { this.finish('finished'); return; }
     }
     const reached = Math.floor(this.maxX / PX_PER_METRE / MILESTONE_STEP);
     while (this.lastMilestone < reached) {
@@ -687,6 +754,19 @@ export class GameScene extends Phaser.Scene {
     if (this.over) return;
     this.over = true;
     const distance = Math.floor(this.maxX / PX_PER_METRE);
+    const race = this.cfg.race;
+    if (race) {
+      // races bank nothing and post to no board: the result is the race
+      const r = raceResult(race, this.maxX / PX_PER_METRE, (this.raceSteps * 1000) / 60, reason === 'finished' && this.maxX / PX_PER_METRE < RACE_M);
+      const ghost = this.rec?.ghost();
+      audio.stopDrive();
+      audio.jingle(r.won ? 'record' : 'over');
+      audio.playMusic('menu');
+      if (r.won) this.jeep.driver.cheer();
+      bus.emit('race-over', r, reason === 'finished' ? undefined : (this.broken ? PART_FAIL[this.broken] : 'Fatal crash'));
+      if (ghost) void settleRace(r, ghost, this.jeep.stats.id).then((s) => bus.emit('race-settled', s));
+      return;
+    }
     const summary = { worldId: this.world.id, vehicleId: this.jeep.stats.id, distance, coins: this.coins, gems: this.gems, flips: this.flips, airTime: Math.round(this.totalAir * 10) / 10 };
     const ev = this.cfg.event;
     const prevBest = ev ? eventStore.get().best[ev.id] ?? 0 : profile.get().best[this.world.id] ?? 0;
@@ -702,6 +782,8 @@ export class GameScene extends Phaser.Scene {
       setTimeout(() => bus.emit('event-result', ev, res), 0);
     }
     else void bankRun(summary).then((res) => bus.emit('banked', res));
+    // a top-50 world run becomes the player's ghost for online races
+    if (!ev && !this.cfg.lineup && this.rec) void afterWorldRun(this.world.id, this.jeep.stats.id, this.rec.ghost(), distance);
     // global leaderboards: world runs, the daily challenge and the weekly event (never custom tracks or test drives)
     runEnded({ worldId: this.world.id, event: ev, lineup: this.cfg.lineup }, distance);
     audio.stopDrive();

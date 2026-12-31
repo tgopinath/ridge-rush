@@ -9,7 +9,13 @@
     "test": "npm --prefix apps/web run test",
     "emulators": "npm --prefix apps/server/api run build && JAVA_HOME=${JAVA_HOME:-$PWD/.tools/jdk/Contents/Home} PATH=$PWD/.tools/jdk/Contents/Home/bin:$PATH firebase emulators:start --project demo-ridge-rush",
     "dev:cloud": "npm --prefix apps/web run dev:emulators",
-    "test:cloud": "node tests/cloud.e2e.mjs"
+    "test:cloud": "node tests/cloud.e2e.mjs",
+    "rules:local": "node scripts/splice-local.mjs",
+    "rules:merge": "node scripts/merge-rules.mjs",
+    "test:rules": "node scripts/splice-local.mjs && npm run test:rules:merged",
+    "test:rules:merged": "JAVA_HOME=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home} PATH=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home}/bin:$PATH firebase emulators:exec --only firestore --config firebase.pvp.json --project demo-hill-ride 'npm --prefix apps/web run test:rules:run'",
+    "deploy:rules": "node scripts/deploy-rules.mjs",
+    "test:e2e": "JAVA_HOME=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home} PATH=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home}/bin:$PATH firebase emulators:exec --only auth,firestore --config firebase.pvp.json --project demo-hill-ride 'node apps/web/e2e/race.e2e.mjs'"
   },
   "devDependencies": {
     "firebase-tools": "^15.37.0"

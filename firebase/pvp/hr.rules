@@ -1,0 +1,263 @@
+    // ── HILL RIDE (begin) — Hill Ride online races and racing teams (tgopinath/ridge-rush), hr_ collections.
+    // Source: firebase/pvp/hr.rules in ridge-rush. Merged into the shared rules by scripts/merge-rules.mjs;
+    // never deploy this repo's other rules files to gopinath-apps.
+    // Everyone signs in anonymously from the game. No Cloud Functions, so these rules do the checking:
+    //   hr_ghosts/{track}/g/{uid}   one ghost (pose recording) per player per course; owner writes, all read
+    //   hr_ratings/{uid}            race rating; changes only together with a race receipt
+    //   hr_races/{uid~track~opp~ver} race receipts, create-only; one rated race per opponent ghost version
+    //   hr_players/{uid}            which team a player is in (owner only)
+    //   hr_teams/{tid}              team (max 20), m/{uid} members, priv/code join code, joins/{uid} code attempts
+    //   hr_teamnames/{key}          unique team names;  hr_teamcodes/{code} join code -> team
+    //   hr_tweek/{week}/t/{tid}     weekly team board: sum of members' best 3 race points that week
+    // Limits (no server): a player can still lie about their own race result, within these bounds:
+    // the score must be physically possible (<= 60 m/s), each ghost version can be raced for rating
+    // once, at most 40 rated races a UTC day, 20 s apart, and the rating change must be the Elo
+    // value for the stored ratings. See docs/ONLINE_RACES.md.
+    function hrMe(uid) { return request.auth != null && request.auth.uid == uid; }
+    function hrDay() { return int(math.floor(request.time.toMillis() / 86400000)); }
+    function hrWeek() { return int(math.floor((hrDay() + 3) / 7)); }
+    function hrKey(n) {
+      return n.lower().replace('0', 'o').replace('1', 'i').replace('3', 'e').replace('4', 'a')
+        .replace('5', 's').replace('7', 't').replace('8', 'b').replace(' ', '');
+    }
+    // the same list as BLOCKED in apps/web/src/game/pvp/names.ts (a test checks they match)
+    function hrClean(k) {
+      return !k.matches('.*(fuck|fuk|shit|bitch|cunt|dick|pussy|slut|whore|nigg|fag|rapist|porn|sex|penis|vagina|boob|tits|asshole|bastard|damn|piss|wank|twat|bollock|retard|nazi|hitler|kkk|cocaine|suicide|dildo|horny|nude|naked).*');
+    }
+    function hrNameOk(n) {
+      return n is string && n.size() >= 3 && n.size() <= 20 && n.matches('^[A-Za-z0-9]+( [A-Za-z0-9]+)*$')
+        && n.matches('.*[A-Za-z].*[A-Za-z].*') && hrClean(hrKey(n));
+    }
+    function hrM(tid, uid) { return /databases/$(database)/documents/hr_teams/$(tid)/m/$(uid); }
+    function hrRace(rid) { return /databases/$(database)/documents/hr_races/$(rid); }
+    function hrRatingPath(uid) { return /databases/$(database)/documents/hr_ratings/$(uid); }
+    function hrClamp(x) { return x < 100 ? 100 : (x > 3000 ? 3000 : x); }
+    // race score: metres up to the 1000 m finish, then 1000 + tenths of a second under 10 minutes
+    function hrScore(d, t) { return d >= 1000 ? 1000 + math.floor((600000 - t) / 100.0) : d; }
+    function hrRunOk(d, t) {
+      return d is int && d >= 0 && d <= 1000 && t is int && t >= 100 && t <= 600000 && d * 1000 <= t * 60;
+    }
+    function hrEloOk(dr, my, opp, won) {
+      let e = 1.0 / (1.0 + math.pow(10.0, (opp - my) / 400.0));
+      let x = 32.0 * ((won ? 1.0 : 0.0) - e);
+      return dr is int && dr >= math.floor(x) && dr <= math.ceil(x);
+    }
+    function hrPts(won, my, opp, myS, gS) {
+      let w = 100 + math.floor((opp - my) / 8.0);
+      return won ? (w < 50 ? 50 : (w > 200 ? 200 : w)) : (gS == 0 ? 0 : math.floor(49.0 * myS / gS));
+    }
+    // best three race points of the week, highest first
+    function hrIns(b, p) {
+      return b.size() == 0 ? [p]
+        : (b.size() == 1 ? (p > b[0] ? [p, b[0]] : [b[0], p])
+        : (b.size() == 2 ? (p > b[0] ? [p, b[0], b[1]] : (p > b[1] ? [b[0], p, b[1]] : [b[0], b[1], p]))
+        : (p > b[0] ? [p, b[0], b[1]] : (p > b[1] ? [b[0], p, b[1]] : (p > b[2] ? [b[0], b[1], p] : b)))));
+    }
+    function hrSum(b) { return (b.size() > 0 ? b[0] : 0) + (b.size() > 1 ? b[1] : 0) + (b.size() > 2 ? b[2] : 0); }
+
+    // ---- ghosts ----
+    function hrGhostOk(track, uid, d) {
+      return d.keys().hasOnly(['fmt', 'ver', 'name', 'r', 'world', 'veh', 'score', 'd', 't', 'n', 'data', 'at'])
+        && d.keys().hasAll(['fmt', 'ver', 'name', 'r', 'world', 'veh', 'score', 'd', 't', 'n', 'data', 'at'])
+        && track.matches('^w-(green-hills|desert|snow|moon)$') && track == 'w-' + d.world
+        && d.fmt == 1 && d.ver is int && hrNameOk(d.name)
+        && d.r == (exists(hrRatingPath(uid)) ? get(hrRatingPath(uid)).data.r : 1000)
+        && d.veh is string && d.veh.matches('^[a-z0-9-]{2,30}$')
+        && hrRunOk(d.d, d.t) && d.d >= 1 && d.score == hrScore(d.d, d.t)
+        && d.n is int && d.n >= 10 && d.n <= 6000
+        && d.data is string && d.data.size() >= 8 && d.data.size() <= 40000
+        && d.at == request.time;
+    }
+    match /hr_ghosts/{track}/g/{uid} {
+      allow read: if true;
+      allow create: if hrMe(uid) && hrGhostOk(track, uid, request.resource.data) && request.resource.data.ver == 1;
+      allow update: if hrMe(uid) && hrGhostOk(track, uid, request.resource.data)
+        && request.resource.data.ver == resource.data.ver + 1 && request.time > resource.data.at + duration.value(60, 's');
+      allow delete: if hrMe(uid);
+    }
+
+    // ---- ratings and race receipts ----
+    match /hr_ratings/{uid} {
+      allow read: if true;
+      allow create: if hrMe(uid)
+        && request.resource.data.keys().hasOnly(['r', 'games', 'wins', 'day', 'dayN', 'last', 'name', 'at'])
+        && request.resource.data.keys().hasAll(['r', 'games', 'wins', 'day', 'dayN', 'last', 'name', 'at'])
+        && request.resource.data.r == 1000 && request.resource.data.games == 0 && request.resource.data.wins == 0
+        && request.resource.data.day == hrDay() && request.resource.data.dayN == 0 && request.resource.data.last == null
+        && hrNameOk(request.resource.data.name) && request.resource.data.at == request.time;
+      allow update: if hrMe(uid) && (hrRatingRaceOk(uid, request.resource.data, resource.data)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']) && hrNameOk(request.resource.data.name)));
+      allow delete: if false;
+    }
+    function hrRatingRaceOk(uid, d, o) {
+      let rc = getAfter(hrRace(d.last)).data;
+      return d.keys().hasOnly(['r', 'games', 'wins', 'day', 'dayN', 'last', 'name', 'at'])
+        && d.last is string && !exists(hrRace(d.last)) && rc.uid == uid
+        && d.games == o.games + 1 && rc.n == d.games && rc.myR == o.r
+        && d.r == hrClamp(o.r + rc.dr) && d.wins == o.wins + (rc.won ? 1 : 0)
+        && d.day == hrDay() && d.dayN == (o.day == hrDay() ? o.dayN + 1 : 1) && d.dayN <= 40
+        && d.name == o.name && d.at == request.time && request.time > o.at + duration.value(20, 's');
+    }
+    function hrRaceOk(rid, d) {
+      let g = get(/databases/$(database)/documents/hr_ghosts/$(d.track)/g/$(d.opp)).data;
+      let me = get(hrRatingPath(request.auth.uid)).data;
+      return d.keys().hasOnly(['uid', 'n', 'track', 'opp', 'ver', 'myR', 'oppR', 'myD', 'myT', 'myS', 'gS', 'won', 'dr', 'pts', 'wk', 'at'])
+        && d.keys().hasAll(['uid', 'n', 'track', 'opp', 'ver', 'myR', 'oppR', 'myD', 'myT', 'myS', 'gS', 'won', 'dr', 'pts', 'wk', 'at'])
+        && d.uid == request.auth.uid && d.opp is string && d.opp != d.uid && d.track is string && d.ver is int
+        && rid == d.uid + '~' + d.track + '~' + d.opp + '~' + string(d.ver)
+        && g.ver == d.ver && d.oppR == g.r && d.gS == g.score
+        && d.myR == me.r && d.n == me.games + 1 && getAfter(hrRatingPath(request.auth.uid)).data.last == rid
+        && hrRunOk(d.myD, d.myT) && d.myS == hrScore(d.myD, d.myT) && d.won == (d.myS > d.gS)
+        && hrEloOk(d.dr, d.myR, d.oppR, d.won) && d.pts == hrPts(d.won, d.myR, d.oppR, d.myS, d.gS)
+        && d.wk == hrWeek() && d.at == request.time;
+    }
+    match /hr_races/{rid} {
+      allow read: if true;
+      allow create: if request.auth != null && hrRaceOk(rid, request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // ---- teams ----
+    match /hr_players/{uid} {
+      allow read: if hrMe(uid);
+      allow create, update: if hrMe(uid)
+        && request.resource.data.keys().hasOnly(['team', 'name', 'at']) && request.resource.data.keys().hasAll(['team', 'name', 'at'])
+        && hrNameOk(request.resource.data.name) && request.resource.data.at == request.time
+        && (request.resource.data.team == null
+          || (request.resource.data.team is string && existsAfter(hrM(request.resource.data.team, uid))))
+        // you can't move away from a team while you're still in it
+        && (resource == null || resource.data.team == null || resource.data.team == request.resource.data.team
+          || !existsAfter(hrM(resource.data.team, uid)));
+      allow delete: if false;
+    }
+    function hrTeamCreateOk(tid, d) {
+      return tid.matches('^[A-Za-z0-9]{10,24}$')
+        && d.keys().hasOnly(['name', 'key', 'open', 'owner', 'count', 'lj', 'at'])
+        && d.keys().hasAll(['name', 'key', 'open', 'owner', 'count', 'lj', 'at'])
+        && hrNameOk(d.name) && d.key == hrKey(d.name) && d.open is bool
+        && d.owner == request.auth.uid && d.count == 1 && d.lj == request.auth.uid && d.at == request.time
+        && getAfter(/databases/$(database)/documents/hr_teamnames/$(d.key)).data.tid == tid
+        && existsAfter(hrM(tid, request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/hr_teams/$(tid)/priv/code);
+    }
+    function hrTeamUpdateOk(tid, d, o) {
+      let me = request.auth.uid;
+      let ch = d.diff(o).affectedKeys();
+      return ch.hasOnly(['count', 'lj', 'owner', 'open']) && (
+        // the owner opens or closes the team
+        (ch.hasOnly(['open']) && o.owner == me && d.open is bool)
+        // join: one more member, and it is you
+        || (d.count == o.count + 1 && d.count <= 20 && d.lj == me && d.owner == o.owner && d.open == o.open
+          && !exists(hrM(tid, me)) && existsAfter(hrM(tid, me)))
+        // leave (yourself) or kick (owner): one fewer, and that member is gone
+        || (d.count == o.count - 1 && d.lj is string && d.open == o.open && (d.lj == me || o.owner == me)
+          && exists(hrM(tid, d.lj)) && !existsAfter(hrM(tid, d.lj))
+          && (o.owner != d.lj ? d.owner == o.owner
+            : (d.count == 0 ? d.owner == o.owner
+              : (d.owner != d.lj && exists(hrM(tid, d.owner)) && existsAfter(hrM(tid, d.owner))))))
+      );
+    }
+    function hrMemberCreateOk(tid, uid, d) {
+      let team = /databases/$(database)/documents/hr_teams/$(tid);
+      return hrMe(uid)
+        && d.keys().hasOnly(['name', 'at', 'wk', 'b', 's', 'last']) && d.keys().hasAll(['name', 'at', 'wk', 'b', 's', 'last'])
+        && hrNameOk(d.name) && d.at == request.time && d.wk == 0 && d.b == [] && d.s == 0 && d.last == null
+        && getAfter(/databases/$(database)/documents/hr_players/$(uid)).data.team == tid
+        && (!exists(team)
+          ? (getAfter(team).data.owner == uid && getAfter(team).data.count == 1)
+          : (getAfter(team).data.count == get(team).data.count + 1 && getAfter(team).data.lj == uid
+            && (get(team).data.open == true
+              || get(/databases/$(database)/documents/hr_teamcodes/$(getAfter(/databases/$(database)/documents/hr_teams/$(tid)/joins/$(uid)).data.code)).data.tid == tid)));
+    }
+    function hrMemberScoreOk(tid, uid, d, o) {
+      let rc = getAfter(hrRace(d.last)).data;
+      return d.diff(o).affectedKeys().hasOnly(['wk', 'b', 's', 'last'])
+        && d.last is string && !exists(hrRace(d.last)) && rc.uid == uid && d.wk == rc.wk
+        && d.b == hrIns(o.wk == d.wk ? o.b : [], rc.pts) && d.s == hrSum(d.b)
+        && getAfter(/databases/$(database)/documents/hr_tweek/$(string(d.wk))/t/$(tid)).data.lr == d.last;
+    }
+    function hrMemberLeaveOk(tid, uid, m) {
+      let team = get(/databases/$(database)/documents/hr_teams/$(tid)).data;
+      let after = getAfter(/databases/$(database)/documents/hr_teams/$(tid)).data;
+      let tw = /databases/$(database)/documents/hr_tweek/$(string(hrWeek()))/t/$(tid);
+      return request.auth != null && (request.auth.uid == uid || request.auth.uid == team.owner)
+        && after.count == team.count - 1 && after.lj == uid
+        && (m.wk != hrWeek() || m.s == 0 || getAfter(tw).data.s == get(tw).data.s - m.s);
+    }
+    match /hr_teams/{tid} {
+      allow read: if true;
+      allow create: if request.auth != null && hrTeamCreateOk(tid, request.resource.data);
+      allow update: if request.auth != null && hrTeamUpdateOk(tid, request.resource.data, resource.data);
+      allow delete: if false;
+
+      match /m/{uid} {
+        allow read: if true;
+        allow create: if hrMemberCreateOk(tid, uid, request.resource.data);
+        allow update: if hrMe(uid) && hrMemberScoreOk(tid, uid, request.resource.data, resource.data);
+        allow delete: if hrMemberLeaveOk(tid, uid, resource.data);
+      }
+      // the join code: only members can read it
+      match /priv/{docId} {
+        allow read: if request.auth != null && exists(hrM(tid, request.auth.uid));
+        allow create: if request.auth != null && docId == 'code'
+          && !exists(/databases/$(database)/documents/hr_teams/$(tid))
+          && getAfter(/databases/$(database)/documents/hr_teams/$(tid)).data.owner == request.auth.uid
+          && request.resource.data.keys().hasOnly(['code']) && request.resource.data.code is string
+          && request.resource.data.code.matches('^[A-HJ-NP-Z2-9]{6}$')
+          && getAfter(/databases/$(database)/documents/hr_teamcodes/$(request.resource.data.code)).data.tid == tid;
+        allow update, delete: if false;
+      }
+      // a join attempt carries the code; nobody can read it back
+      match /joins/{uid} {
+        allow read: if false;
+        allow create, update: if hrMe(uid) && request.resource.data.keys().hasOnly(['code'])
+          && request.resource.data.code is string && request.resource.data.code.size() <= 12;
+        allow delete: if hrMe(uid);
+      }
+    }
+    match /hr_teamnames/{key} {
+      allow read: if true;
+      allow create: if request.auth != null && request.resource.data.keys().hasOnly(['tid']) && request.resource.data.tid is string
+        && !exists(/databases/$(database)/documents/hr_teams/$(request.resource.data.tid))
+        && getAfter(/databases/$(database)/documents/hr_teams/$(request.resource.data.tid)).data.key == key
+        && getAfter(/databases/$(database)/documents/hr_teams/$(request.resource.data.tid)).data.owner == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /hr_teamcodes/{code} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null && code.matches('^[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['tid']) && request.resource.data.tid is string
+        && !exists(/databases/$(database)/documents/hr_teams/$(request.resource.data.tid))
+        && getAfter(/databases/$(database)/documents/hr_teams/$(request.resource.data.tid)).data.owner == request.auth.uid
+        && getAfter(/databases/$(database)/documents/hr_teams/$(request.resource.data.tid)/priv/code).data.code == code;
+      allow update, delete: if false;
+    }
+    function hrTweekAddOk(wk, tid, d, o) {
+      let mp = hrM(tid, request.auth.uid);
+      let m0 = get(mp).data;
+      let m1 = getAfter(mp).data;
+      return wk == string(hrWeek())
+        && d.keys().hasOnly(['name', 's', 'lu', 'lr', 'at']) && d.keys().hasAll(['name', 's', 'lu', 'lr', 'at'])
+        && d.name == get(/databases/$(database)/documents/hr_teams/$(tid)).data.name
+        && d.lu == request.auth.uid && d.lr == m1.last && m1.wk == hrWeek()
+        && d.lr is string && !exists(hrRace(d.lr)) && existsAfter(hrRace(d.lr))
+        && d.s == (o == null ? 0 : o.s) + m1.s - (m0.wk == hrWeek() ? m0.s : 0)
+        && d.at == request.time;
+    }
+    function hrTweekLeaveOk(wk, tid, d, o) {
+      let mp = hrM(tid, d.lu);
+      return wk == string(hrWeek()) && d.diff(o).affectedKeys().hasOnly(['s', 'lu', 'at'])
+        && d.lu is string && exists(mp) && !existsAfter(mp) && get(mp).data.wk == hrWeek()
+        && d.s == o.s - get(mp).data.s
+        && (request.auth.uid == d.lu || request.auth.uid == get(/databases/$(database)/documents/hr_teams/$(tid)).data.owner)
+        && d.at == request.time;
+    }
+    match /hr_tweek/{wk}/t/{tid} {
+      allow read: if true;
+      allow create: if request.auth != null && hrTweekAddOk(wk, tid, request.resource.data, null);
+      allow update: if request.auth != null
+        && (hrTweekAddOk(wk, tid, request.resource.data, resource.data) || hrTweekLeaveOk(wk, tid, request.resource.data, resource.data));
+      allow delete: if false;
+    }
+    // ── HILL RIDE (end)

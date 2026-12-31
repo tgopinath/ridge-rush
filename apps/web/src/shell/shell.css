@@ -438,3 +438,62 @@
   .screen-title { font-size: 1.45rem; }
   .days { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .day:last-child { grid-column: span 2; }
 }
+
+/* ---------- online races and racing teams (Race tab) ---------- */
+.race-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 760px; min-width: 0; }
+.race-tab > .seg.tabs { background: var(--cream); border: 2px solid var(--ink); border-radius: 8px; }
+.race-setup, .teams { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.race-setup > *, .teams > *, .race-tab > * { min-width: 0; }
+.race-me-row, .rival-head, .team-head { display: flex; align-items: center; gap: 10px; }
+.race-nick { font: 400 1.15rem/1.2 var(--font-sign); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small-btn { min-height: 40px; padding: 0 0.9em; flex: none; }
+.race-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 10px; background: var(--ink); border: 2px solid var(--ink); border-radius: 7px; overflow: hidden; }
+.race-stats div { background: #fffaf0; padding: 7px 4px 6px; display: grid; justify-items: center; gap: 1px; min-width: 0; }
+.race-stats span { font-size: 0.72rem; font-weight: 700; color: var(--vermilion); }
+.race-stats b { font: 900 1.25rem var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.race-stats small { font-size: 0.72rem; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.race-note { margin: 8px 0 0; }
+.race-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.race-worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.race-world { display: grid; gap: 4px; padding: 5px 5px 7px; background: #fffaf0; border: 2.5px solid var(--ink); border-radius: 8px; font: 700 0.82rem var(--font); color: var(--ink); cursor: pointer; text-align: center; }
+.race-world .world-art { width: 100%; height: 46px; border-radius: 5px; }
+.race-world.on { background: var(--marigold); box-shadow: 0 0 0 3px var(--ink); }
+.rival { display: grid; gap: 8px; padding: 10px; border: 2.5px dashed var(--teal); border-radius: 8px; background: #e9fbff; animation: rise 0.25s ease-out; }
+.rival-av, .team-badge { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #a8ecff; border: 2.5px solid var(--ink); font: 900 1.15rem var(--font); }
+.team-badge { border-radius: 8px; background: var(--teal); color: #fff3d9; } .team-badge.small { width: 36px; height: 36px; font-size: 0.9rem; }
+.rival-name { font: 400 1.25rem/1.2 var(--font-sign); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rival-best { margin: 0; font-weight: 600; } .rival-best b { font-variant-numeric: tabular-nums; }
+.rival .row, .race-pick .row { display: flex; gap: 8px; } .rival .row .btn { flex: 1; }
+.race-go { font: 400 1.35rem/1 var(--font-sign); }
+.pill { display: inline-grid; place-items: center; padding: 2px 8px 0; min-height: 30px !important; font: 800 0.78rem var(--font); background: #fffaf0; flex: none; }
+.pill.rated { background: var(--leaf); color: #fff8e8; }
+.race-friend, .team-join, .team-create, .week-board, .team-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.race-friend p, .team-page p { margin: 0; }
+.code-row { display: flex; gap: 8px; }
+.code-row input { flex: 1; min-width: 0; min-height: 46px; font: 700 1rem var(--font); color: var(--ink); background: #fffaf0; border: 2.5px solid var(--ink); border-radius: 8px; padding: 0 12px; user-select: text; -webkit-user-select: text; }
+.code-row input.code-input { text-transform: uppercase; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }
+.race-foot { margin: 0; color: #fff3d9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.team-msg { margin: 0; color: var(--vermilion); font-weight: 700; }
+.team-name { font: 400 1.35rem/1.2 var(--font-sign); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-score { display: grid; justify-items: end; line-height: 1; flex: none; }
+.team-score b { font: 900 1.6rem var(--font-num); font-variant-numeric: tabular-nums; } .team-score small { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
+.team-code { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; background: var(--marigold); border: 2.5px solid var(--ink); border-radius: 8px; }
+.team-code .label { color: var(--ink); } .team-code .code { flex: 1; font: 900 1.35rem var(--font-num); letter-spacing: 0.16em; user-select: text; -webkit-user-select: text; }
+.team-toggle { display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 44px; cursor: pointer; }
+.member-list, .open-teams { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.member, .open-teams li { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; background: #fffaf0; border: 2px solid var(--ink); border-radius: 8px; }
+.member.mine { background: var(--marigold); }
+.member-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-runs { display: flex; gap: 4px; }
+.member-runs i { font: 700 0.72rem var(--font-num); font-style: normal; min-width: 30px; text-align: center; padding: 1px 4px 0; border-radius: 4px; background: rgba(42, 26, 20, 0.1); color: var(--muted); }
+.member-runs i.on { background: var(--teal); color: #fff3d9; }
+.member-sum { font: 900 1.15rem var(--font-num); font-variant-numeric: tabular-nums; }
+.open-teams .grow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.mini { min-height: 36px; padding: 0 0.7em; font-size: 0.82rem; flex: none; }
+.btn.danger { background: var(--vermilion) !important; color: #fff8e8 !important; }
+@media (max-width: 420px) {
+  .race-worlds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .race-stats b { font-size: 1.1rem; }
+  .member { gap: 7px; padding: 6px 8px; } .member .lb-pos { width: 18px; }
+}
+@media (orientation: portrait) and (max-width: 380px) { .navbtn { font-size: 0.68rem; } .navbtn svg { width: 20px; height: 20px; } }

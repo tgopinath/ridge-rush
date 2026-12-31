@@ -16,6 +16,7 @@ import { setArtScene } from './shell/store';
 import { GREEN_HILLS, WORLD_BY_ID } from '@shared/configs/worlds';
 import type { EventRun } from './game/events';
 import { editorSession } from './game/trackStore';
+import { parseChallenge, pendingChallenge, type RaceSetup } from './game/pvp/race';
 
 // Guard against a 0x0 viewport (hidden tab/iframe at load), which breaks WebGL framebuffers.
 const size = () => ({ w: Math.max(320, Math.round(window.innerWidth * DPR)), h: Math.max(200, Math.round(window.innerHeight * DPR)) });
@@ -54,13 +55,13 @@ let paused = false;
 let shellKey = 0;
 const bg = () => game.scene.getScene('bg') as BackgroundScene;
 
-function startRace(event?: EventRun): void {
+function startRace(event?: EventRun, race?: RaceSetup): void {
   const p = profile.get();
   mode = 'race'; paused = false;
   shellRoot.hidden = true; hudRoot.hidden = false;
   ui.closeAll();
   game.scene.resume('bg');
-  game.scene.start('game', { vehicleId: p.selectedVehicle, worldId: event?.worldId ?? p.selectedWorld, event });
+  game.scene.start('game', { vehicleId: p.selectedVehicle, worldId: race?.world ?? event?.worldId ?? p.selectedWorld, event, race });
   audio.playMusic('drive');
 }
 
@@ -71,7 +72,7 @@ function showMenu(tab: Tab = 'home'): void {
   hudRoot.hidden = true; shellRoot.hidden = false;
   audio.stopDrive(); audio.playMusic('menu');
   bg().setWorld(WORLD_BY_ID[profile.get().selectedWorld] ?? GREEN_HILLS);
-  shell.render(<App key={shellKey++} onPlay={startRace} initialTab={tab} />);
+  shell.render(<App key={shellKey++} onPlay={startRace} onRace={(r) => startRace(undefined, r)} initialTab={tab} />);
 }
 
 const actions = {
@@ -111,7 +112,11 @@ bus.once('ready', () => {
     game.scene.start('game', { vehicleId: 'starter-jeep', worldId: new URLSearchParams(location.search).get('world') ?? 'green-hills', lineup: true });
     return;
   }
-  showMenu();
+  // a friend's challenge link (?race=<world>.<player>) opens the Race tab with their ghost
+  const challenge = new URLSearchParams(location.search).get('race');
+  const c = challenge ? parseChallenge(challenge) : null;
+  if (c) { pendingChallenge.set(c); history.replaceState(history.state, '', location.pathname); }
+  showMenu(c ? 'race' : 'home');
 });
 
 const noAutoPause = import.meta.env.DEV && new URLSearchParams(location.search).has('nopause');
@@ -129,4 +134,6 @@ window.addEventListener('popstate', () => { history.pushState({ app: true }, '')
 
 // Dev-only handles for automated play-testing.
 if (import.meta.env.DEV) void import('./dev/testbot').then((m) => m.installTestBot(game));
-if (import.meta.env.DEV) Object.assign(window, { __game: game, __controls: controls, __hud: hud, __audio: audio, __profile: profile, __startRace: startRace, __showMenu: showMenu });
+if (import.meta.env.DEV) Object.assign(window, { __game: game, __controls: controls, __hud: hud, __audio: audio, __profile: profile, __startRace: startRace, __showMenu: showMenu,
+  // ends the current run now as a breakdown (e2e tests: a real recorded run without waiting for a crash)
+  __endRun: () => (game.scene.getScene('game') as unknown as { finish(r: string): void }).finish('breakdown') });

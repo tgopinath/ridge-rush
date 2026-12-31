@@ -6,6 +6,7 @@ export const GarageIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M2
 export const WorldIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M2 19c3-6 5-9 8-9s4 4 6 4 3-2 6-4v9z" fill="currentColor" /><circle cx="17" cy="6" r="3" fill="currentColor" /></svg>;
 export const Lock = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z" fill="currentColor" /></svg>;
 export const RanksIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5 5 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A5 5 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z" fill="currentColor" /></svg>;
+export const RaceIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 3h2v18H4zm3 1h13v9H7zm2 2v2h3V6zm3 2v2h3V8zm3-2v2h3V6zm-6 4v2h3v-2zm6 0v2h3v-2z" fill="currentColor" fillRule="evenodd" /></svg>;
 export const MissionIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M5 3h2v18H5zM8 4h11l-2.5 4L19 12H8z" fill="currentColor" /></svg>;
 
 /** Line icons for the upgrade list (stroke = currentColor). */

@@ -8,12 +8,15 @@ import { saveSettings, type Quality } from '../game/settings';
 import { WORLD_BY_ID } from '@shared/configs/worlds';
 import type { BankResult } from '../game/profile';
 import { DAMAGE, PARTS, type Part } from '../game/damage';
+import { raceHud, type RaceOver } from '../game/pvp/race';
+import { formatScore, RACE_M } from '../game/pvp/ghost';
+import type { RaceOutcome } from '../game/pvp/net';
 
 /**
  * DOM HUD layered over the canvas. It only reads `hud` (written by the game each frame) and
  * writes `controls`; React takes over menus in Phase 4, but the in-race HUD stays this light.
  */
-export interface HudActions { pause(): void; resume(): void; restart(): void; isPaused(): boolean; toMenu(tab?: 'home' | 'garage' | 'worlds' | 'editor'): void }
+export interface HudActions { pause(): void; resume(): void; restart(): void; isPaused(): boolean; toMenu(tab?: 'home' | 'garage' | 'worlds' | 'editor' | 'race'): void }
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
@@ -53,6 +56,10 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
       <button class="icon-btn edit-btn" id="btn-edit" data-act="editor" aria-label="Back to the track editor" hidden>${ICON.edit}</button>
       <button class="icon-btn" id="btn-pause" aria-label="Pause">${ICON.pause}</button>
     </div>
+  </div>
+  <div class="race-bar" id="race-bar" hidden aria-label="Race against a ghost">
+    <div class="race-line"><span class="race-name" id="r-name"></span><b class="race-gap" id="r-gap">0 m</b></div>
+    <div class="race-track" aria-hidden="true"><i class="race-dot them" id="r-them"></i><i class="race-dot me" id="r-me"></i><span class="race-flag"></span></div>
   </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="hud-bottom">
@@ -99,6 +106,23 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
       </div>
     </div>
   </div>
+  <div class="overlay" id="ov-race" hidden>
+    <div class="card over race-over">
+      <p class="reason" id="rr-title"></p>
+      <p class="tip" id="rr-sub"></p>
+      <div class="race-vs">
+        <div class="me"><span>You</span><b id="rr-me">0</b></div>
+        <div class="them"><span id="rr-them-name">Rival</span><b id="rr-them">0</b></div>
+      </div>
+      <p class="race-rating" id="rr-rating" aria-live="polite">Saving the result…</p>
+      <p class="banked" id="rr-ghost"></p>
+      <div class="row">
+        <button class="btn" data-act="race-menu">New rival</button>
+        <button class="btn primary" data-act="restart">Rematch</button>
+      </div>
+      <button class="btn" data-act="menu">Menu</button>
+    </div>
+  </div>
   <div class="overlay" id="ov-settings" hidden>
     <div class="card settings">
       <h2>Settings</h2>
@@ -136,7 +160,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   hold($('#pedal-brake', root), 'brake');
   hold($('#btn-nitro', root), 'nitro');
 
-  const ovPause = $('#ov-pause', root), ovOver = $('#ov-over', root);
+  const ovPause = $('#ov-pause', root), ovOver = $('#ov-over', root), ovRace = $('#ov-race', root);
   $('#btn-pause', root).addEventListener('click', () => togglePause());
   let last: RunResult | null = null;
   root.addEventListener('click', (e) => {
@@ -146,6 +170,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     if (act === 'share' && last) share(last);
     if (act === 'menu' || act === 'garage') { closeAll(); actions.toMenu(act === 'garage' ? 'garage' : 'home'); }
     if (act === 'editor') { closeAll(); actions.toMenu('editor'); }
+    if (act === 'race-menu') { closeAll(); actions.toMenu('race'); }
     if (act === 'settings') { ovPause.hidden = true; ovSettings.hidden = false; }
     if (act === 'settings-back') { ovSettings.hidden = true; ovPause.hidden = false; }
     if ((e.target as HTMLElement).closest('button')) audio.click();
@@ -175,7 +200,7 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   paintSettings();
 
   function togglePause(force?: boolean): void {
-    if (!ovOver.hidden) return;
+    if (!ovOver.hidden || !ovRace.hidden) return;
     if (!ovSettings.hidden) { ovSettings.hidden = true; ovPause.hidden = false; if (force !== true) return; }
     const pause = force ?? !actions.isPaused();
     releaseAll();
@@ -183,13 +208,13 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
   }
   function closeAll(): void {
     releaseAll();
-    ovPause.hidden = true; ovOver.hidden = true; ovSettings.hidden = true;
+    ovPause.hidden = true; ovOver.hidden = true; ovSettings.hidden = true; ovRace.hidden = true;
     root.querySelectorAll('.down').forEach((n) => n.classList.remove('down'));
     $('#toasts', root).innerHTML = '';
   }
   function restart(): void {
     releaseAll();
-    ovPause.hidden = true; ovOver.hidden = true; ovSettings.hidden = true;
+    ovPause.hidden = true; ovOver.hidden = true; ovSettings.hidden = true; ovRace.hidden = true;
     root.querySelectorAll('.down').forEach((n) => n.classList.remove('down'));
     $('#toasts', root).innerHTML = '';
     actions.restart();
@@ -198,7 +223,9 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
 
   // ---- events from the game ----
   // test drives from the track editor swap Garage/Share for a way back to the editor
-  bus.on('run-start', (m: { test: boolean }) => {
+  bus.on('run-start', (m: { test: boolean; race?: boolean }) => {
+    $('#race-bar', root).hidden = !m.race;
+    root.classList.toggle('racing', !!m.race);
     root.querySelectorAll<HTMLElement>('[data-act="editor"]').forEach((b) => { b.hidden = !m.test; });
     root.querySelectorAll<HTMLElement>('[data-act="garage"], [data-act="share"]').forEach((b) => { b.hidden = m.test; });
   });
@@ -228,6 +255,34 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     ovOver.classList.toggle('good', r.reason === 'finished');
     ovOver.hidden = false;
     $<HTMLButtonElement>('[data-act="restart"]', ovOver).focus();
+  });
+
+  // ---- races against ghosts ----
+  bus.on('race-over', (r: RaceOver, failure?: string) => {
+    releaseAll();
+    const name = r.setup.opp.name;
+    $('#rr-title', root).textContent = r.won ? (r.passed ? `You passed ${name}!` : 'You win!') : `${name} wins`;
+    $('#rr-sub', root).textContent = r.won
+      ? (r.myD >= RACE_M ? `First to the ${RACE_M.toLocaleString()} m flag.` : `${name}'s run ended at ${r.gS} m and you got past it.`)
+      : failure ? `${failure}. ${r.gS >= RACE_M ? `${name} reached the flag.` : `${name} got to ${r.gS} m.`}` : `${name} reached the flag first.`;
+    $('#rr-me', root).textContent = formatScore(r.myS);
+    $('#rr-them', root).textContent = formatScore(r.gS);
+    $('#rr-them-name', root).textContent = name;
+    const rating = $('#rr-rating', root); rating.className = 'race-rating'; rating.textContent = r.setup.rated ? 'Saving the result…' : r.setup.challenge ? 'Friendly challenge: no rating change.' : 'Rematch: just for fun, no rating change.';
+    $('#rr-ghost', root).textContent = '';
+    ovRace.classList.toggle('good', r.won);
+    ovRace.hidden = false;
+    $<HTMLButtonElement>('[data-act="restart"]', ovRace).focus();
+  });
+  bus.on('race-settled', (s: { committed: { kind: string; outcome?: RaceOutcome; why?: string }; ghost: string }) => {
+    const el = $('#rr-rating', root);
+    const c = s.committed;
+    if (c.kind === 'rated' && c.outcome) {
+      const o = c.outcome, d = o.after - o.before;
+      el.className = `race-rating ${d >= 0 ? 'up' : 'down'}`;
+      el.innerHTML = `Rating <b>${o.before}</b> → <b>${o.after}</b> (${d >= 0 ? '+' : '−'}${Math.abs(d)}) · <b>+${o.pts}</b> race points${o.team ? ' for your team' : ''}`;
+    } else { el.className = `race-rating ${c.kind === 'error' ? 'bad' : ''}`; el.textContent = c.why ?? ''; }
+    $('#rr-ghost', root).textContent = s.ghost === 'saved' ? 'Your best run on this course is now your ghost.' : '';
   });
 
   bus.on('event-result', (ev: EventRun, r: EventResult) => {
@@ -289,7 +344,19 @@ export function mountHud(root: HTMLElement, actions: HudActions): void {
     const boost = Math.round(hud.boost * 200) / 200;
     set('boost', boost, () => { el.nFill.setAttribute('y', String(76 - boost * 55)); el.nitro.classList.toggle('empty', boost <= 0); });
     set('boosting', hud.boosting, () => { el.nitro.classList.toggle('active', hud.boosting); });
+    if (raceHud.on) paintRace();
     requestAnimationFrame(frame);
+  };
+  const race = { name: $('#r-name', root), gap: $('#r-gap', root), me: $('#r-me', root), them: $('#r-them', root), bar: $('#race-bar', root) };
+  const paintRace = () => {
+    set('r-name', raceHud.name, () => { race.name.textContent = `👻 ${raceHud.name}`; });
+    const m = Math.round(raceHud.gapM), ahead = m >= 0;
+    const secs = raceHud.gapS === null || Math.abs(raceHud.gapS) > 99 ? '' : ` · ${Math.abs(raceHud.gapS).toFixed(1)} s`;
+    const txt = m === 0 ? 'Level!' : `${ahead ? '+' : '−'}${Math.abs(m)} m${ahead ? '' : secs}`;
+    set('r-gap', txt, () => { race.gap.textContent = txt; race.bar.classList.toggle('ahead', ahead && m !== 0); race.bar.classList.toggle('behind', !ahead); race.gap.setAttribute('aria-label', ahead ? `${Math.abs(m)} metres ahead` : `${Math.abs(m)} metres behind`); });
+    const pos = (v: number) => `${Math.max(0, Math.min(100, (v / raceHud.finish) * 100)).toFixed(1)}%`;
+    set('r-me', pos(raceHud.me), () => { race.me.style.left = pos(raceHud.me); });
+    set('r-them', pos(raceHud.them), () => { race.them.style.left = pos(raceHud.them); });
   };
   requestAnimationFrame(frame);
 }
