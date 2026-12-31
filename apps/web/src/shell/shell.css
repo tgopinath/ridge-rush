@@ -220,6 +220,19 @@
 .auth-form input:focus { outline: none; border-color: var(--accent); background: rgba(42, 26, 20, 0.09); }
 .form-error { color: var(--danger) !important; font-weight: 600; }
 .import-box { display: grid; gap: 6px; background: rgba(246, 184, 28, 0.08); border: 2px solid rgba(246, 184, 28, 0.3); border-radius: 12px; padding: 12px; }
+.cloud-status { display: flex; align-items: center; gap: 10px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; font-weight: 600; font-size: 0.9rem; line-height: 1.35; color: var(--text); }
+.cloud-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
+.cloud-status.cloud { border-color: var(--good); }
+.cloud-status.cloud .cloud-dot { background: var(--good); }
+.cloud-status.connecting .cloud-dot { background: var(--accent); animation: blink 0.8s steps(2) infinite; }
+.cloud-status.local { border-color: rgba(246, 184, 28, 0.45); }
+.cloud-status.local .cloud-dot { background: var(--accent); }
+.acc-who { display: flex; align-items: center; gap: 12px; }
+.acc-who > div { display: grid; gap: 2px; min-width: 0; }
+.acc-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-who img, .acc-avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+.acc-avatar { display: grid; place-items: center; font-size: 1.3rem; background: rgba(42, 26, 20, 0.08); }
+.acc-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 
 /* compact landscape phones */
 @media (max-height: 480px) {

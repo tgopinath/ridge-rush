@@ -8,7 +8,8 @@ import { bus, hud } from './game/bus';
 import { audio } from './game/audio';
 import { leave, live, parseRoom, pendingJoin } from './game/pvp/live';
 import { mountHud } from './ui/hud';
-import { profile, initSession, vehiclePower } from './game/profile';
+import { profile, vehiclePower } from './game/profile';
+import { initAccount } from './game/account';
 import { initBaniantree } from './game/baniantree';
 import { backfill, sdkReady } from './game/leaderboard';
 import { dailyChallenge, weeklyEvent, eventStore } from './game/events';
@@ -99,7 +100,7 @@ live.subscribe(() => {
   if (s.phase === 'race' && s.go && s.world && onLine !== s.code) { onLine = s.code; startRace(undefined, undefined, { world: s.world, go: s.go }); }
   else if (mode === 'race' && onLine && s.code !== onLine && s.phase !== 'race') { onLine = ''; ui.closeAll(); showMenu('race'); }
 });
-void initSession();
+void initAccount();
 initBaniantree();
 // global leaderboards: once per visit, post bests made before the boards existed (and today's event bests)
 void sdkReady().then(() => {

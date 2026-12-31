@@ -9,7 +9,6 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "dev:emulators": "vite --mode emulators",
     "test:rules:run": "vitest run --config vitest.rules.config.ts",
     "dev:pvp": "vite --mode pvp --port 5321 --strictPort"
   },
