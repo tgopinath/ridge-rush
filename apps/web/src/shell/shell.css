@@ -497,3 +497,9 @@
   .member { gap: 7px; padding: 6px 8px; } .member .lb-pos { width: 18px; }
 }
 @media (orientation: portrait) and (max-width: 380px) { .navbtn { font-size: 0.68rem; } .navbtn svg { width: 20px; height: 20px; } }
+
+/* Longer languages: let labels wrap instead of pushing the page wider than the phone. */
+.hero > *, .profile-row > *, .topbar > *, .home > * { min-width: 0; }
+.save-chip { white-space: normal; text-align: start; }
+.topbar .screen-title { overflow: hidden; text-overflow: ellipsis; }
+.topbar .wallet { flex: none; }
