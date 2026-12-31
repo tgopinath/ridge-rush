@@ -498,8 +498,12 @@
 }
 @media (orientation: portrait) and (max-width: 380px) { .navbtn { font-size: 0.68rem; } .navbtn svg { width: 20px; height: 20px; } }
 
-/* Longer languages: let labels wrap instead of pushing the page wider than the phone. */
-.hero > *, .profile-row > *, .topbar > *, .home > * { min-width: 0; }
+/* Longer languages: labels wrap and the page never grows wider than the phone. */
+.content, .screen, .home, .hero > *, .profile-row > *, .topbar > *, .home > * { min-width: 0; }
 .save-chip { white-space: normal; text-align: start; }
-.topbar .screen-title { overflow: hidden; text-overflow: ellipsis; }
-.topbar .wallet { flex: none; }
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .content { max-width: 100vw; }
+  html:not([lang="en"]) .topbar .screen-title { font-size: clamp(1.05rem, 5vw, 1.75rem); white-space: normal; overflow-wrap: anywhere; flex: 1 1 0; }
+  .topbar .wallet { flex: none; }
+}

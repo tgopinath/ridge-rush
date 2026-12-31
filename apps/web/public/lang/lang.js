@@ -2,13 +2,14 @@
    <script src="lang/lang.js" data-own="ta,hi" data-slot=".header-actions"></script>
    data-own: languages the app draws by itself. They stay in the list, but the app must listen for the 'bt:lang' event and switch (any other language: switch itself to English).
    data-slot: selector of the bar that gets the globe button. data-float: selector of the screens where it floats in the top corner instead (data-side="left" for the other corner).
+   data-extra="te:తెలుగు,kn:ಕನ್ನಡ": more languages only this app has (name them in data-own too).
    Mark text that must stay as it is with translate="no". */
 (function () {
   if (window.BTLang) return;
   var me = document.currentScript, D = (me && me.dataset) || {};
   var base = me ? me.src.replace(/[^/]*$/, '') : 'lang/', ver = me && me.src.indexOf('?') > 0 ? me.src.slice(me.src.indexOf('?')) : '';
   var ALL = [['en', 'English'], ['zh', '中文'], ['ja', '日本語'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['pt', 'Português'], ['ru', 'Русский'], ['ar', 'العربية'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்'], ['id', 'Bahasa Indonesia'], ['ko', '한국어']];
-  var own = (D.own || '').split(','), LANGS = ALL;
+  var own = (D.own || '').split(','), LANGS = D.extra ? ALL.concat(D.extra.split(',').map(function (x) { return x.split(':'); })) : ALL;
   var KEY = 'bt.lang', has = function (c) { return LANGS.some(function (l) { return l[0] === c; }); };
   var store = { get: function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set: function (v) { try { localStorage.setItem(KEY, v); } catch (e) {} } };
   function first() {
@@ -32,16 +33,29 @@
   }
   function exact(s) {
     if (Object.prototype.hasOwnProperty.call(dict, s)) return dict[s];
-    var m = /^([^A-Za-z]*)(.*?)([^A-Za-z)]*)$/.exec(s);
+    var m = date(s); if (m) return m;
+    m = /^([^A-Za-z]*)(.*?)([^A-Za-z)]*)$/.exec(s);
     if (m && m[2] && m[2] !== s && Object.prototype.hasOwnProperty.call(dict, m[2])) return m[1] + dict[m[2]] + m[3];
     return null;
+  }
+  // "Thu", "31 Dec", "Thursday 31 December", "Thu Dec 31 2026", "December 2026": written again the way the chosen language writes it
+  var DAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' '), MONTHS = 'January February March April May June July August September October November December'.split(' ');
+  var DATE = /^(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)([a-z]*)(?:,? (?=.)|$))?(?:(\d{1,2}) (?=[A-Z]))?(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)([a-z]*))?(?: (\d{1,2}))?(?:,? (\d{4}))?$/;
+  function date(s) {
+    var m = s.length < 30 && DATE.exec(s); if (!m || !m[1] && !m[4] || m[1] && !m[4] && (m[6] || m[7]) || m[3] && m[6]) return null;
+    var wd = m[1] ? DAYS.findIndex(function (x) { return x.slice(0, 3) === m[1]; }) : -1, mo = m[4] ? MONTHS.findIndex(function (x) { return x.slice(0, 3) === m[4].slice(0, 3); }) : 0, day = +(m[3] || m[6] || 0);
+    if (m[2] && m[1] + m[2] !== DAYS[wd] || m[5] && m[4] + m[5] !== MONTHS[mo]) return null;
+    var o = {}, y = +(m[7] || 2024), d = new Date(y, mo, day || 1), i;
+    if (wd >= 0) for (i = 0; i < 40 && d.getDay() !== wd; i++) d = m[4] ? new Date(m[7] ? y : y + i + 1, mo, day || 1) : new Date(y, 0, i + 2);
+    if (wd >= 0) o.weekday = m[2] ? 'long' : 'short'; if (m[4]) o.month = m[5] || m[4] === 'May' && m[2] ? 'long' : 'short'; if (day) o.day = 'numeric'; if (m[7]) o.year = 'numeric';
+    try { return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : lang === 'zh' ? 'zh-Hans' : lang, o).format(d); } catch (e) { return null; }
   }
   function find(s) {
     var r = exact(s), i, p, m; if (r != null) return r;
     for (i = 0; i < pats.length; i++) {
       p = pats[i]; if (s.indexOf(p.word) < 0) continue;
       if (!p.re) p.re = new RegExp('^' + p.lits.map(function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('(.*?)') + '$');
-      if ((m = p.re.exec(s))) return p.to.replace(/\{(\d+)\}/g, function (_, n) { var v = m[+n + 1]; if (v == null || p.pl[+n] && /^(s|es|ies|y)?$/.test(v)) return ''; var t = /[A-Za-z]{2}/.test(v) ? exact(v) : null; return t == null ? v : t; });
+      if ((m = p.re.exec(s))) return p.to.replace(/\{(\d+)\}/g, function (_, n) { var v = m[+n + 1]; if (v == null || p.pl[+n] && /^(s|es|ies|y)?$/.test(v)) return ''; var t = /[A-Za-z]{2}/.test(v) ? exact(v) : null; if (t == null && /^[a-z]/.test(v)) { t = exact(v.charAt(0).toUpperCase() + v.slice(1)); if (t == null) t = exact(v.replace(/\b[a-z]/g, function (x) { return x.toUpperCase(); })); } return t == null ? v : t; });
     }
     // "Level 5", "Moves 3 · Best 9": translate the words around numbers and separators when every one is known
     var parts = s.split(/(\s*[·|•:/]\s*|[\d][\d.,:%×x]*)/), ok = parts.length > 1, any = false;
@@ -100,7 +114,8 @@
   function set(c, keep) {
     if (!has(c)) c = 'en'; if (keep !== false) store.set(c);
     if (c === 'en' || own.indexOf(c) >= 0) return Promise.resolve(lang === c && !dict ? 0 : apply(c, null));
-    return fetch(base + c + '.json' + ver).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) { apply(c, d); }).catch(function () {});
+    var tries = 0, get = function () { return fetch(base + c + '.json' + ver).catch(function (e) { if (++tries > 3 || (keep !== false && store.get() !== c)) throw e; return new Promise(function (r) { setTimeout(r, 1500 * tries); }).then(get); }); };
+    return get().then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) { apply(c, d); }).catch(function () {});
   }
 
   var btn, sheet, host;
