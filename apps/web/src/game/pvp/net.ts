@@ -1,58 +1,32 @@
 /* ---------- Online races and teams: Firestore in the shared gopinath-apps project ----------
-   The game signs in anonymously (its own Firebase app instance, "hill-ride-pvp"; the same project
-   and public web config as the Baniantree SDK) and keeps everything in hr_* collections. The rules
+   The player is the same guest/Google player as the Baniantree account save (see ../fb.ts: one
+   Firebase app instance, "hill-ride-pvp"), and everything lives in hr_* collections. The rules
    that guard them are firebase/pvp/hr.rules. Everything here is optional: offline or blocked, the
    Race tab says so and the rest of the game doesn't notice.
-   Local testing: VITE_PVP_EMULATOR=127.0.0.1 (honoured on localhost only) talks to the Emulator Suite
-   from firebase.pvp.json (auth 9477, Firestore 8477) under the demo project demo-hill-ride. */
+   Local testing: VITE_PVP_EMULATOR=127.0.0.1 (see ../fb.ts). */
 import type { Firestore, DocumentReference, Transaction } from 'firebase/firestore';
 import { decodeGhost, encodeGhost, raceScore, summarize, trimToFinish, type Ghost, RACE_M } from './ghost';
 import { applyRace, eloDelta, racePoints, START_RATING, weekIndex, insertBest3, sum, type RatingDoc } from './rating';
 import { joinCode, nameKey, teamId } from './names';
 import type { Candidate } from './match';
+import { APP_NAME, EMU, currentUser, fb, withTimeout } from '../fb';
 
 type FS = typeof import('firebase/firestore');
-interface Conn { F: FS; db: Firestore; uid: string }
+interface Conn { F: FS; db: Firestore; readonly uid: string }
 
 const env = import.meta.env;
-const LOCAL = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-const EMU = LOCAL && typeof env.VITE_PVP_EMULATOR === 'string' && /^[a-z0-9.-]{1,64}$/i.test(env.VITE_PVP_EMULATOR) ? env.VITE_PVP_EMULATOR : null;
-/** Public web config of gopinath-apps (same as games.baniantreee.com/sdk/baniantree.js). Not a secret. */
-const CONFIG = {
-  apiKey: 'AIzaSyAAfa2HyBS5G2Jduael4xCK-Dx2QNncWms',
-  authDomain: 'gopinath-apps.firebaseapp.com',
-  projectId: 'gopinath-apps',
-  storageBucket: 'gopinath-apps.firebasestorage.app',
-  messagingSenderId: '649205795156',
-  appId: '1:649205795156:web:4c862128a89af5e98ae0c1',
-};
-export const usingEmulator = !!EMU;
+export { usingEmulator } from '../fb';
 /** Set VITE_PVP_OFF=true to build without online races. */
 export const pvpEnabled = env.VITE_PVP_OFF !== 'true';
 
 let conn: Promise<Conn> | null = null;
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('offline')), ms);
-    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
-  });
-}
-
 export function connect(): Promise<Conn> {
   if (!pvpEnabled) return Promise.reject(new Error('off'));
   conn ??= withTimeout((async () => {
-    const [{ initializeApp, getApps }, A, F] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
-    const cfg = EMU ? { ...CONFIG, projectId: 'demo-hill-ride', apiKey: 'demo-key' } : CONFIG;
-    const app = getApps().find((a) => a.name === 'hill-ride-pvp') ?? initializeApp(cfg, 'hill-ride-pvp');
-    const auth = A.getAuth(app);
-    const db = F.getFirestore(app);
-    if (EMU && !auth.emulatorConfig) {
-      A.connectAuthEmulator(auth, `http://${EMU}:${env.VITE_PVP_AUTH_PORT || 9477}`, { disableWarnings: true });
-      F.connectFirestoreEmulator(db, EMU, Number(env.VITE_PVP_FS_PORT || 8477));
-    }
-    await auth.authStateReady();
-    const user = auth.currentUser ?? (await A.signInAnonymously(auth)).user;
-    return { F, db, uid: user.uid };
+    const { F, db, auth } = await fb();
+    const user = await currentUser();
+    // the id follows the account: a guest who switches to an existing Google account races as that account
+    return { F, db, get uid() { return auth.currentUser?.uid ?? user.uid; } };
   })(), 12000).catch((e) => { conn = null; throw e; });
   return conn;
 }
@@ -61,7 +35,7 @@ export function connect(): Promise<Conn> {
 export async function connectDb(): Promise<{ D: typeof import('firebase/database'); db: import('firebase/database').Database }> {
   await connect();
   const [{ getApp }, D] = await Promise.all([import('firebase/app'), import('firebase/database')]);
-  const db = D.getDatabase(getApp('hill-ride-pvp'), EMU ? `http://${EMU}:${env.VITE_PVP_DB_PORT || 9478}?ns=demo-hill-ride-default-rtdb` : 'https://gopinath-apps-default-rtdb.asia-southeast1.firebasedatabase.app');
+  const db = D.getDatabase(getApp(APP_NAME), EMU ? `http://${EMU}:${env.VITE_PVP_DB_PORT || 9478}?ns=demo-hill-ride-default-rtdb` : 'https://gopinath-apps-default-rtdb.asia-southeast1.firebasedatabase.app');
   return { D, db };
 }
 
