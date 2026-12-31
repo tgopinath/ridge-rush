@@ -507,3 +507,8 @@
   html:not([lang="en"]) .topbar .screen-title { font-size: clamp(1.05rem, 5vw, 1.75rem); white-space: normal; overflow-wrap: anywhere; flex: 1 1 0; }
   .topbar .wallet { flex: none; }
 }
+.content { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 385px) {
+  .topbar, .topbar .wallet { gap: 6px; }
+  .topbar .screen-title { font-size: 1.3rem; }
+}
