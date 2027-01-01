@@ -11,6 +11,14 @@ const base = existsSync(local) ? local : new URL('../firebase/pvp/shared-skeleto
 console.log(`Base rules: ${base.pathname.split('/').pop()}`);
 const snap = readFileSync(base, 'utf8');
 const block = readFileSync(new URL('../firebase/pvp/hr.rules', import.meta.url), 'utf8');
-writeFileSync(new URL('../firebase/pvp/firestore.rules', import.meta.url), splice(snap, block));
+let rules = splice(snap, block);
+// the shared BANIANTREE ACCOUNT block (bt_players, the cloud save), when fetched by scripts/fetch-bt-rules.mjs
+const bt = new URL('../firebase/pvp/bt.block.local.rules', import.meta.url);
+if (existsSync(bt) && !rules.includes('BANIANTREE ACCOUNT (begin)')) {
+  const at = rules.indexOf('    // ── HILL RIDE (begin)');
+  rules = rules.slice(0, at) + readFileSync(bt, 'utf8').trimEnd() + '\n\n' + rules.slice(at);
+  console.log('Added the BANIANTREE ACCOUNT block from firebase/pvp/bt.block.local.rules');
+}
+writeFileSync(new URL('../firebase/pvp/firestore.rules', import.meta.url), rules);
 rmSync(new URL('../firebase/pvp/.merged-from-live', import.meta.url), { force: true });
 console.log('Spliced firebase/pvp/hr.rules into the shared snapshot -> firebase/pvp/firestore.rules (local only)');

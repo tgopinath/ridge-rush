@@ -17,3 +17,4 @@ firebase/pvp/.merged-from-live
 !.env.pvp
 firebase/pvp/shared-snapshot.local.rules
 apps/web/e2e/shots/
+firebase/pvp/bt.block.local.rules

@@ -16,7 +16,8 @@
     "test:e2e:live": "JAVA_HOME=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home} PATH=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home}/bin:$PATH firebase emulators:exec --only auth,firestore,database --config firebase.pvp.json --project demo-hill-ride 'node apps/web/e2e/live.e2e.mjs'",
     "live:rules": "node scripts/live-rules.mjs",
     "emulators:legacy-server": "npm --prefix apps/server/api run build && JAVA_HOME=${JAVA_HOME:-$PWD/.tools/jdk/Contents/Home} PATH=$PWD/.tools/jdk/Contents/Home/bin:$PATH firebase emulators:start --project demo-ridge-rush",
-    "test:legacy-server": "node tests/cloud.e2e.mjs"
+    "test:legacy-server": "node tests/cloud.e2e.mjs",
+    "test:e2e:account": "node scripts/fetch-bt-rules.mjs && node scripts/splice-local.mjs && JAVA_HOME=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home} PATH=${JAVA_HOME:-$HOME/.local/jdk-21/Contents/Home}/bin:$PATH firebase emulators:exec --only auth,firestore,database --config firebase.pvp.json --project demo-hill-ride 'node apps/web/e2e/account.e2e.mjs && node apps/web/e2e/race.e2e.mjs'"
   },
   "devDependencies": {
     "firebase-tools": "^15.37.0"
