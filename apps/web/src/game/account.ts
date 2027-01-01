@@ -76,8 +76,9 @@ export function syncNow(): Promise<boolean> {
         const merged = remote ? mergeBlob(localSave(), remote, deviceId) : localSave();
         const blob = fitBlob(merged);
         pushed = JSON.stringify(blob);
-        if (snap.exists() && saved === pushed) return; // nothing new either way
-        tx.set(ref, { ...nextDoc(d, blob, toAccount(u).name, Date.now()), updatedAt: F.serverTimestamp() });
+        const next = nextDoc(d, blob, toAccount(auth.currentUser ?? u).name, Date.now());
+        if (snap.exists() && saved === pushed && (d.name ?? null) === next.name) return; // nothing new either way
+        tx.set(ref, { ...next, updatedAt: F.serverTimestamp() });
       }), 20000);
       const r = remote as Partial<Blob> | null;
       if (r) mergeIntoLocal((l) => mergeBlob(l, r, deviceId));

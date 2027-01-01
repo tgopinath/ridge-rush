@@ -42,7 +42,7 @@ export function Home({ onPlay, go, openAccount, notify }: { onPlay: (ev?: EventR
           ) : (
             <button className="linkish" onClick={() => setEditing(true)} aria-label="Edit driver name">{p.name} <Pen /></button>
           )}
-          <button className={`save-chip ${s.mode}`} onClick={openAccount} aria-label={s.mode === 'cloud' ? 'Saved to your account' : 'Saved on this device. Open account'}>
+          <button className={`save-chip ${s.mode}`} onClick={openAccount} aria-label={s.mode === 'cloud' ? 'Saved to your account. Open account' : s.mode === 'connecting' ? 'Syncing. Open account' : 'Saved on this device. Open account'}>
             {s.mode === 'cloud' ? '☁️ ✓' : s.mode === 'connecting' ? '☁️ …' : '💾 ✓'}
           </button>
         </div>

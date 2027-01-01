@@ -21,7 +21,7 @@ import { canRide, powerOf } from '@shared/configs/power';
 import { ALL_DONE_GEMS, MISSIONS_A_DAY } from '@shared/configs/progression';
 import { t } from '../i18n';
 import type { Customization, UpgradeKind } from '@shared/types/game';
-import { recordLocal, type Ledgers } from './save';
+import { ensureLedger, recordLocal, type Ledgers } from './save';
 
 export interface Profile {
   name: string;
@@ -118,7 +118,8 @@ function loadLocal(): Profile {
 }
 
 // ---------------------------------------------------------------- store
-let local: Profile = loadLocal();
+// a save from before the account sync gets its coin/gem ledger here (the migration into the account)
+let local: Profile = ensureLedger(loadLocal(), deviceId);
 let state: Profile = local;
 let session: Session = { mode: 'local', account: null, cloudAvailable: true, syncing: false, syncedAt: null, error: null, embedded: false };
 const listeners = new Set<() => void>();
