@@ -130,11 +130,11 @@
     sheet.innerHTML = '<div><h2>Language · 语言 · Idioma</h2><div class="btl-g">' + LANGS.map(function (l) { return '<button type="button" lang="' + l[0] + '" data-c="' + l[0] + '">' + l[1] + '</button>'; }).join('') + '</div></div>';
     ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach(function (e) { sheet.addEventListener(e, function (x) { x.stopPropagation(); if (x.key === 'Escape') close(); }, { passive: true }); });
     sheet.addEventListener('click', function (e) { e.stopPropagation(); var b = e.target.closest('button'); if (b) { set(b.dataset.c).then(close); } else if (e.target === sheet) close(); });
-    document.body.appendChild(sheet); paint(); sheet.querySelector('[aria-pressed=true],button').focus({ preventScroll: true });
+    var dl = document.querySelectorAll('dialog[open]'); (dl[dl.length - 1] || document.body).appendChild(sheet); paint(); /* a modal dialog covers the body */ sheet.querySelector('[aria-pressed=true],button').focus({ preventScroll: true });
   }
   function place() {
     if (!btn || !document.body) return; var s = null;
-    var seen = function (q) { var c = document.querySelectorAll(q); for (var i = 0; i < c.length; i++) if (c[i].getClientRects().length) return c[i]; return null; };
+    var seen = function (q) { var c = document.querySelectorAll(q), dl = document.querySelectorAll('dialog[open]'), i; dl = dl[dl.length - 1]; if (dl) for (i = 0; i < c.length; i++) if (dl.contains(c[i]) && c[i].getClientRects().length) return c[i]; for (var i = 0; i < c.length; i++) if (c[i].getClientRects().length) return c[i]; return null; };
     if (D.slot) s = seen(D.slot);
     if (s) { if (btn.parentElement !== s) { btn.className = 'btl-b'; s.appendChild(btn); } }
     else if (D.float || !D.slot) { if (D.float && !seen(D.float)) { if (btn.parentElement) btn.remove(); } else if (btn.parentElement !== document.body) { btn.className = 'btl-b btl-f' + (D.side === 'left' ? ' btl-l' : ''); document.body.appendChild(btn); } }
