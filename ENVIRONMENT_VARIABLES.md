@@ -1,21 +1,16 @@
 # Environment variables
 
-The web app works with **no variables at all**: it runs in *local mode* and saves progress in the browser. Set the Firebase variables to turn on accounts and cloud saves.
+The web app needs **no variables**. Progress is saved on the device and in the player's Baniantree
+account (Firebase project `gopinath-apps`; its public web config is built into `apps/web/src/game/fb.ts`).
+See docs/CLOUD_SAVE.md.
 
-Web app (`apps/web/.env.local`; copy `apps/web/.env.example`):
+Optional (web app, `apps/web/.env.local` or a Vite mode file):
 
-| Variable | Required for cloud | Where to find it |
-| --- | --- | --- |
-| `VITE_FIREBASE_API_KEY` | yes | Firebase console → Project settings → Your apps → Web app config (this key is public by design, not a secret) |
-| `VITE_FIREBASE_AUTH_DOMAIN` | yes | same (`<project>.firebaseapp.com`) |
-| `VITE_FIREBASE_PROJECT_ID` | yes | same |
-| `VITE_FIREBASE_APP_ID` | yes | same |
-| `VITE_FIREBASE_STORAGE_BUCKET` | no | same (not used yet) |
-| `VITE_FIREBASE_REGION` | no | Cloud Functions region, default `us-central1` (must match `setGlobalOptions` in `apps/server/api/src/index.ts`) |
-| `VITE_FIREBASE_EMULATORS` | no | `true` = use the local Emulator Suite instead of a real project |
+| Variable | What it does |
+| --- | --- |
+| `VITE_PVP_EMULATOR` | `127.0.0.1` = use the local Emulator Suite from `firebase.pvp.json` for the account save and online races (honoured on localhost only). `apps/web/.env.pvp` sets it, with the ports below. |
+| `VITE_PVP_AUTH_PORT`, `VITE_PVP_FS_PORT`, `VITE_PVP_DB_PORT` | Emulator ports (default 9477, 8477, 9478). |
+| `VITE_PVP_OFF` | `true` = build without online races. |
 
-`apps/web/.env.emulators` already holds demo values for the emulators (project `demo-ridge-rush`) and is used by `npm run dev:cloud`. It is not secret.
-
-Cloud Functions need **no secrets**: they use the Admin SDK's built-in service identity when deployed and the emulator locally.
-
-Server-only (never in the web app): none yet. Phase 6 (multiplayer server) will add `COLYSEUS_*` settings.
+The `VITE_FIREBASE_*` variables of the old Cloud Functions backend are no longer read by the game
+(the server code in `apps/server/api` is kept but unused).

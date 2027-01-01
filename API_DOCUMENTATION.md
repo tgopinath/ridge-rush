@@ -1,5 +1,7 @@
 # API documentation
 
+> **Not used by the game** since 2027-01-01: the cloud save moved to the shared Baniantree account (docs/CLOUD_SAVE.md). This page documents the legacy server code in `apps/server/api`.
+
 The backend is **Firebase**: Auth (email/password + anonymous guest), Cloud Firestore (read-only for clients) and Cloud Functions callables (`apps/server/api/src/index.ts`). All functions need a signed-in user, run their changes in a Firestore transaction, and throw `failed-precondition` with a readable message when a request isn't allowed.
 
 ## Callable functions

@@ -33,14 +33,7 @@ npm run dev          # http://localhost:5310
 npm run build        # type-check + production build → apps/web/dist
 ```
 
-Cloud saves locally (Firebase Emulator Suite, needs Java 21; see DEPLOYMENT_GUIDE.md):
-
-```bash
-npm install && npm --prefix apps/server/api install
-npm run emulators    # terminal 1
-npm run dev:cloud    # terminal 2 → http://localhost:5310 wired to the emulators
-npm run test:cloud   # 16 end-to-end backend checks
-```
+Cloud save: progress is kept on the device and in the shared Baniantree account (guest by default, Continue with Google to keep it across devices); see docs/CLOUD_SAVE.md. Test it on the emulators with `npm run test:e2e:account` (needs Java 21 and Chrome).
 
 Unit tests (track share codes, track validation, leaderboards, damage, ghosts, matchmaking, rating math, names): `npm test`. Online races: `npm run test:rules` (Firestore rules on the emulator) and `npm run test:e2e` (two players in Chrome against the emulators).
 

@@ -112,6 +112,8 @@ _Last updated: 2026-12-02 (Phase 5)_
 
 ## Phase 5 — accounts, cloud saves, missions, progression ✅
 
+> **Changed 2027-01-01:** the Cloud Functions backend below was never deployed (the shared project is on the Spark plan). Accounts and cloud saves now use the shared Baniantree account (guest + Google, `bt_players`), and the economy is client-side; see docs/CLOUD_SAVE.md. The rows below describe the unused server code.
+
 | Feature | State | Where |
 | --- | --- | --- |
 | Accounts: email + password sign up / sign in, guest (anonymous) play, link a guest to an email, sign out | Done | `src/game/cloud.ts`, `src/shell/Account.tsx` |
